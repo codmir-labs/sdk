@@ -247,7 +247,7 @@ init({
 });
 ```
 
-With `debug: true`, `init` logs once when the release is still `unknown`.
+With `debug: true`, `init` logs once when the release is still `unknown`, and logs the `environment` and the origin of the `dsn` (scheme, host and port; `invalid` for one that is not an `http:` or `https:` URL), never its user name, path or query.
 
 **3. Check the setup** with [`verify()`](#verify-your-setup), then pick your framework below.
 
@@ -2041,7 +2041,7 @@ back to `CODMIR_API_KEY`. The AI-call monitoring options that used to be listed 
 | `flush(timeout?)` | Sends everything queued; resolves `true` when all of it was sent or refused, `false` when a batch failed and was put back for a retry, when the client has no `clientKey` and no `dsn` (nothing was sent or refused; `onDropped` hears `not_configured`), or when `timeout` (ms) ran out first; the sending goes on. Each caller has its own time, and the timer never keeps a process alive |
 | `close(timeoutMs?)` | Stops timers, listeners (the `captureProcessErrors` hooks too) and the patch runtime, then flushes. Returns a `Promise<boolean>`: `true` when the queue was sent within `timeoutMs` (default 2000), `false` otherwise. In `/browser`, `/nextjs`, `/express`, `/remix` and `/react-native`, `close()` also ends what that entry's `init` started (its error handlers, route breadcrumbs, `fetch`, XHR, `history` and `console.error` patches, its pageload transactions), so a later `init` starts clean with its new config; a second `init` before `close()` is ignored. A patch that another library or a second copy of the SDK put over one of ours stays in place and only passes calls on. An error captured after `close()` and before the next `init` is sent once, without retries |
 | `setConversationId(id)`, `setSessionId(id)` | Attach ids to every error (`extra` and `contexts`); the session id is also sent with each request. On a server, inside a request (see [Express](#express)), they apply to that request only: another request's errors never carry them, and a batch, which can hold many requests' events, carries only a session id set outside any request |
-| `getClient()`, `getDsn()`, `getEnvironment()`, `getClientKey()` | Read the current client and its settings |
+| `getClient()`, `getDsn()`, `getEnvironment()`, `getClientKey()` | Read the current client and its settings; `getDsn()` is `""` for a `dsn` that is not an `http:` or `https:` URL (replay and `verify()` then send nothing) |
 
 </details>
 

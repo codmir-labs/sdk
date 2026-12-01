@@ -454,6 +454,16 @@ function dsnProblem(dsn: unknown): string | null {
   return "has a scheme other than `http:` or `https:`";
 }
 
+/** The scheme, host and port of a web address, or "" for anything else: what a log may print of a DSN, never its user info, path, query or fragment. */
+function dsnOrigin(dsn: string): string {
+  try {
+    const { protocol, origin } = new URL(dsn);
+    return protocol === "http:" || protocol === "https:" ? origin : "";
+  } catch {
+    return "";
+  }
+}
+
 type ResolvedConfig = Omit<Required<OverseerConfig>, 'initialUser' | 'ignoreErrors' | 'defaultIgnoreErrors' | 'denyUrls' | 'allowUrls' | 'maxBreadcrumbs' | 'beforeBreadcrumb' | 'beforeSendTransaction' | 'sendDefaultPii' | 'selfHealing' | 'apiKey' | 'includeSourceContext' | 'inAppOrigins' | 'captureProcessErrors' | 'onDropped' | 'rateLimit' | 'dist' | 'tracesSampler' | 'messageSampleRate'> & {
   initialUser?: UserContext;
   sendDefaultPii: boolean;
@@ -703,7 +713,7 @@ class OverseerClient {
 
     if (this.config.debug) {
       console.log("[Overseer] Initialized", {
-        dsn: this.config.dsn,
+        dsn: this.dsnInvalid ? "invalid" : dsnOrigin(this.config.dsn),
         environment: this.config.environment,
       });
     }
@@ -999,8 +1009,9 @@ class OverseerClient {
     return own === undefined ? this.sessionId : own;
   }
 
+  /** The DSN, or "" when none is set or the client turned sending off for it (see `invalid_dsn`): a reader treats that as no DSN. */
   getDsn(): string {
-    return this.config.dsn;
+    return this.dsnInvalid ? "" : this.config.dsn;
   }
 
   /** Full ingest URL events are POSTed to; empty when no DSN is configured. */
