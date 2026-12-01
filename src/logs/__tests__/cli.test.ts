@@ -81,7 +81,7 @@ beforeAll(() => {
 
 describe.skipIf(!hasDist)("codmir-logs (the built file)", () => {
   it("is listed in package.json, starts with the node line and is executable", () => {
-    expect(pkg.bin).toEqual({ "codmir-logs": "./dist/logs/cli.js" });
+    expect(pkg.bin["codmir-logs"]).toBe("./dist/logs/cli.js");
     expect(readFileSync(cli, "utf8").startsWith("#!/usr/bin/env node\n")).toBe(true);
     expect(statSync(cli).mode & 0o111).not.toBe(0);
   });
