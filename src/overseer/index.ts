@@ -227,7 +227,7 @@ export interface OverseerConfig {
   /**
    * Called when the server did not take events: a batch it refused (`status` 401 for a wrong key, say), or events it
    * dropped out of a batch it answered 200 to (`reason`, such as `payment_required`), or that the client gave up on
-   * (`status` 0: an error or message matched `ignoreErrors`, `denyUrls` or `allowUrls`, reason `filtered`, the queue was full, the client was closed before the last try went through, `beforeSend` or `beforeSendTransaction` threw, or `rateLimit` held the event back, reason `rate_limited`, or an event could not be written as JSON, reason `unserializable`, or an event was still unsent after 24 hours, reason `expired`, or the client has no `clientKey` and no `dsn`, so no event can be sent, reason `not_configured`), or an event the server kept answering with a 5xx while it took other requests, alone in its batch (its `status`, reason `retry_exhausted`; an outage drops nothing). They are not sent again.
+   * (`status` 0: an error or message matched `ignoreErrors`, `denyUrls` or `allowUrls`, reason `filtered`, the queue was full, the client was closed before the last try went through, `beforeSend` or `beforeSendTransaction` threw, or `rateLimit` held the event back, reason `rate_limited`, or an event could not be written as JSON, reason `unserializable`, or an event was still unsent after 24 hours, reason `expired`, or the client has no `clientKey` and no `dsn`, so no event can be sent, reason `not_configured`, or the `dsn` option is not an `http:` or `https:` URL, so nothing is sent, reason `invalid_dsn`), or an event the server kept answering with a 5xx while it took other requests, alone in its batch (its `status`, reason `retry_exhausted`; an outage drops nothing). They are not sent again.
    * `eventIds` are the ids `captureEvent` returned for those events, when they are known.
    */
   onDropped?: (dropped: { events: number; status: number; reason?: string; eventIds?: string[] }) => void;
@@ -416,6 +416,42 @@ function contextsOf(contexts: CaptureContext["contexts"]): Record<string, unknow
 /** The longest `dist` sent. */
 const MAX_DIST = 64;
 
+/** What a bad option value was, for a warning: its type, and the value when it is a number or a short string. */
+function describeGiven(value: unknown): string {
+  if (typeof value === "number") return `the number ${String(value)}`;
+  if (typeof value === "string") return value.length <= 20 ? `the string ${JSON.stringify(value)}` : "a string";
+  if (value === null) return "null";
+  return `a value of type ${typeof value}`;
+}
+
+/**
+ * A sample rate option: a finite number from 0 to 1 is used as is, `undefined` is the default, and anything else is the
+ * default with one warning. `NaN` (an unset environment variable read with `Number`) and `""` fail every `Math.random() < rate`
+ * test, so passing them on would drop every event with no sign of it.
+ */
+function sampleRateOption<T extends number | undefined>(name: string, value: unknown, fallback: T): number | T {
+  if (value === undefined) return fallback;
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) return value;
+  console.warn(
+    `[Overseer] \`${name}\` must be a number from 0 to 1, but ${describeGiven(value)} was given, so ${fallback === undefined ? "it is ignored" : `${fallback} is used instead`}.`,
+  );
+  return fallback;
+}
+
+/** Why an explicit `dsn` cannot be sent to, or null when it can. Never includes more of the DSN than its scheme. */
+function dsnProblem(dsn: unknown): string | null {
+  if (typeof dsn !== "string") return `is ${describeGiven(dsn)}, not a string`;
+  let url: URL;
+  try {
+    url = new URL(dsn);
+  } catch {
+    const scheme = /^([a-z][a-z\d+.-]*):/i.exec(dsn);
+    return scheme ? `is not a valid URL (its scheme is \`${scheme[1].toLowerCase()}:\`)` : "has no scheme";
+  }
+  if (url.protocol === "http:" || url.protocol === "https:") return null;
+  return `has the scheme \`${url.protocol}\`, not \`http:\` or \`https:\``;
+}
+
 type ResolvedConfig = Omit<Required<OverseerConfig>, 'initialUser' | 'ignoreErrors' | 'defaultIgnoreErrors' | 'denyUrls' | 'allowUrls' | 'maxBreadcrumbs' | 'beforeBreadcrumb' | 'beforeSendTransaction' | 'sendDefaultPii' | 'selfHealing' | 'apiKey' | 'includeSourceContext' | 'inAppOrigins' | 'captureProcessErrors' | 'onDropped' | 'rateLimit' | 'dist' | 'tracesSampler' | 'messageSampleRate'> & {
   initialUser?: UserContext;
   sendDefaultPii: boolean;
@@ -522,6 +558,8 @@ class OverseerClient {
   private lastError: { id: string; at: number } | null = null;
   private config: ResolvedConfig;
   private noise: NoiseFilter;
+  // True when an explicit `dsn` cannot be sent to: every event is reported to `onDropped` as `invalid_dsn`, none is queued.
+  private dsnInvalid = false;
   private samplerFailureLogged = false;
   private replayHook: ReplayHook | null = null;
   private user: UserContext | null = null;
@@ -581,13 +619,13 @@ class OverseerClient {
       dist: typeof config.dist === "string" && config.dist ? config.dist.slice(0, MAX_DIST) : undefined,
       enabled: config.enabled ?? true,
       debug: config.debug ?? false,
-      sampleRate: config.sampleRate ?? 1.0,
-      tracesSampleRate: config.tracesSampleRate ?? 0,
+      sampleRate: sampleRateOption("sampleRate", config.sampleRate, 1),
+      tracesSampleRate: sampleRateOption("tracesSampleRate", config.tracesSampleRate, 0),
       tracesSampler: typeof config.tracesSampler === "function" ? config.tracesSampler : undefined,
-      messageSampleRate: typeof config.messageSampleRate === "number" && !Number.isNaN(config.messageSampleRate) ? config.messageSampleRate : undefined,
+      messageSampleRate: sampleRateOption("messageSampleRate", config.messageSampleRate, undefined),
       tracePropagationTargets: config.tracePropagationTargets ?? [],
-      replaysSessionSampleRate: config.replaysSessionSampleRate ?? 0,
-      replaysOnErrorSampleRate: config.replaysOnErrorSampleRate ?? 1.0,
+      replaysSessionSampleRate: sampleRateOption("replaysSessionSampleRate", config.replaysSessionSampleRate, 0),
+      replaysOnErrorSampleRate: sampleRateOption("replaysOnErrorSampleRate", config.replaysOnErrorSampleRate, 1),
       beforeSend: config.beforeSend || ((e) => e),
       onDropped: config.onDropped,
       maxBreadcrumbs: breadcrumbLimit(config.maxBreadcrumbs),
@@ -618,6 +656,17 @@ class OverseerClient {
       console.warn(
         "[Overseer] No `clientKey` (and no `dsn`) is set, so no event will be sent. Pass `clientKey`, and check that the environment variable it reads is set, and exposed to the browser bundle if this runs there. Events are reported to `onDropped` as `not_configured`.",
       );
+    }
+
+    // An explicit `dsn` without a scheme fails to parse inside `fetch`, which reads as a network error and is retried forever.
+    if (config.dsn) {
+      const problem = dsnProblem(config.dsn);
+      if (problem) {
+        this.dsnInvalid = true;
+        console.warn(
+          `[Overseer] The \`dsn\` option ${problem}; it must be an \`http:\` or \`https:\` URL, so no event will be sent. Events are reported to \`onDropped\` as \`invalid_dsn\`.`,
+        );
+      }
     }
 
     if (this.config.initialUser) {
@@ -666,7 +715,7 @@ class OverseerClient {
       document.addEventListener("visibilitychange", this.onVisibilityChange);
     }
 
-    if (this.config.selfHealing?.enabled && this.config.dsn) {
+    if (this.config.selfHealing?.enabled && this.config.dsn && !this.dsnInvalid) {
       this.patchRuntime = new PatchRuntime({
         dsn: this.config.dsn,
         environment: this.config.environment,
@@ -832,10 +881,10 @@ class OverseerClient {
     } catch {
       // a user object with a throwing getter has no id
     }
-    const { enabled, dsn, environment, release, tracePropagationTargets } = this.config;
+    const { enabled, environment, release, tracePropagationTargets } = this.config;
     return {
       enabled,
-      dsn,
+      dsn: this.dsnInvalid ? "" : this.config.dsn,
       key: this.getOverseerKey(),
       environment,
       release,
@@ -954,7 +1003,7 @@ class OverseerClient {
 
   /** Full ingest URL events are POSTed to; empty when no DSN is configured. */
   getIngestUrl(): string {
-    return this.config.dsn ? this.endpoint() : "";
+    return this.config.dsn && !this.dsnInvalid ? this.endpoint() : "";
   }
 
   isEnabled(): boolean {
@@ -1332,6 +1381,12 @@ class OverseerClient {
   }
 
   private enqueue(event: QueuedEvent): void {
+    if (this.dsnInvalid) {
+      const id = "event_id" in event ? event.event_id : event.id;
+      this.log("The `dsn` is not an http(s) URL; not sending event", id);
+      this.tellDropped(1, 0, "invalid_dsn", [{ id }]);
+      return;
+    }
     this.eventQueue.push(event);
     this.queuedAt.set(event, Date.now());
     let bytes = 0;
