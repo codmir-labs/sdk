@@ -16,6 +16,10 @@ const HOST_VARS = [
   "VERCEL_ENV",
   "NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA",
   "NEXT_PUBLIC_VERCEL_ENV",
+  // The source map command reads these (src/sourcemaps): a developer shell that has them set must not reach a test.
+  "CODMIR_AUTH_TOKEN",
+  "CODMIR_PROJECT_ID",
+  "CODMIR_API_URL",
 ];
 
 for (const name of HOST_VARS) delete process.env[name];

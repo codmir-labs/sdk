@@ -301,6 +301,7 @@ Each import is its own bundle, so a page that only reports errors never loads th
 | `@codmir/sdk/logs/node` | `captureConsole`, `captureProcess`, `fileSink`, `fileStore`, `expressLogs`, `honoLogs`, and for [logs you already have](#read-logs-you-already-have) `readLog`, `followFile` | Node.js |
 | `@codmir/sdk/logs/parse` | `parseLogLine`, `parseLogLines`: one line of JSON, Vercel, Railway, journald, pino, access-log or plain-text output as a record or a request | Anywhere |
 | `codmir-logs` (a command, `bin`) | `npx codmir-logs [files…]`: [findings from logs you already have](#read-logs-you-already-have), on your machine | Node.js |
+| `codmir-sourcemaps` (a command, `bin`) | `npx codmir-sourcemaps inject <dir>` and `upload <dir>`: [debug ids for your built scripts and their source maps](#source-maps-debug-ids-and-upload) | Node.js, at build time |
 | `@codmir/sdk/nextjs` | Next.js `init`, `captureRouterError`, `captureRequestError`, `captureBoundaryError`, `captureUnderscoreErrorException`, click, request, route-change and console breadcrumbs | Browser and server |
 | `@codmir/sdk/nextjs/server` | `withCodmirTracing`, `withCodmirMiddleware` | Needs `AsyncLocalStorage`: Node.js runtime, Next.js Edge, Workers with `nodejs_als` or `nodejs_compat` |
 | `@codmir/sdk/express` | `init`, `requestHandler`, `tracingHandler`, `errorHandler`, `bindToRequest` | Node.js |
@@ -1815,6 +1816,27 @@ made while a batch is being delivered (an app that logs inside `onBatch`) is ski
 
 To turn it off: do not create a monitor, or call `await logs.stop()`; `captureConsole` and `captureProcess` return a function
 that undoes them. Cloud mode is off unless you pass `cloud`.
+
+### Source maps: debug ids and upload
+
+A minified stack frame can only be turned back into source when the server has the right map. `codmir-sourcemaps` ties a built script to its map by a **debug id** (a lowercase UUID) and uploads the map under that id. It uses Node built-ins only.
+
+```bash
+npx codmir-sourcemaps inject ./dist      # after the bundler has written its files
+CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
+```
+
+- `inject <dir>` walks `<dir>` for `.js`, `.mjs` and `.cjs` files that have a local map (the file named by the last `//# sourceMappingURL=` comment, else a sibling `<file>.map`; a `data:` URL, a remote URL or no map is skipped and listed). Each file gets two lines after its last line of code, before a trailing `sourceMappingURL` comment: a one-line snippet and `//# debugId=<id>`. The map gets `"debugId": "<id>"` and nothing else changes, so its `mappings` stay valid. A file that already has the comment keeps its id, so running it twice changes nothing; a map with a different `debugId` is an error for that file. It exits 1 when a file had an error.
+- The snippet records the id in `globalThis.__codmirDebugIds` (`self`, `window` or `global` on old runtimes), keyed by the stack trace of the moment the file runs, which names the file: a later step can match a stack frame's file URL to its id. It is wrapped in `try/catch`, defines nothing else and runs in strict mode, ES modules, browsers, workers and Node.
+- `inject` runs **after any bundler or minifier**: a step that rewrites the file afterwards would shift the lines or drop the comment.
+- `upload <dir>` gzips every `.map` under `<dir>` that has a `debugId` (one without is listed as skipped: run `inject` first) and sends it with `PUT <base>/overseer/projects/<project>/sourcemaps/<debugId>`, one at a time. A map over 4 MiB as sent is an error for that file and is not sent. A map the server already holds is reported as already stored. A refused token (401), an unknown project or non-member (404) or missing storage (503) stops the run, since every later upload would fail the same way. It exits 1 when a file failed or the run stopped, and 2 when the token or the project is missing.
+- `--dry-run` prints what either command would do and writes and sends nothing.
+
+| Variable | Meaning |
+| --- | --- |
+| `CODMIR_AUTH_TOKEN` | The token of a signed-in user who is a member of the project (the public ingest key is refused). Read from the environment only: there is no flag, and it is never printed |
+| `CODMIR_PROJECT_ID` | The project (or `--project <id>`) |
+| `CODMIR_API_URL` | The API base (or `--url <base>`); `https://www.codmir.com/api/v1` by default. It must be `https`, except for `localhost` |
 
 ## Privacy and safety
 
