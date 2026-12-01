@@ -61,6 +61,7 @@ export {
 export type {
   OverseerConfig,
   OverseerEvent,
+  DebugImage,
   ExceptionData,
   StackFrame,
   UserContext,

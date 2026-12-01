@@ -30,6 +30,7 @@ import { getRequestScope, retireOpenedScopes, scopeForWrite } from "./request-sc
 import { getActiveSpan } from "../tracing/context";
 import { sanitizeExtra } from "./sanitize-extra";
 import { redactSecrets } from "../logs/redact";
+import { debugMetaFor } from "./debug-ids";
 import { scrubEvent, scrubTags } from "./scrub-text";
 import { readHint } from "./capture-hint";
 import { readCaptureContext, type CaptureContext } from "./capture-context";
@@ -294,6 +295,18 @@ export interface OverseerEvent {
   /** The distribution of the release, from the `dist` option. */
   dist?: string;
   fingerprint?: string[];
+  /**
+   * The debug ids of the stamped bundles (`codmir-sourcemaps inject`) that the exception's frames run through, so the
+   * server can pick each frame's source map. Added by the SDK before `beforeSend`; absent when no frame is in a stamped file.
+   */
+  debug_meta?: { images: DebugImage[] };
+}
+
+/** A built script and its debug id: `code_file` is the file as the event's frames name it, `debug_id` a lowercase UUID. */
+export interface DebugImage {
+  type: "sourcemap";
+  code_file: string;
+  debug_id: string;
 }
 
 export interface ExceptionData {
@@ -1212,7 +1225,9 @@ class OverseerClient {
   private sendEvent(raw: OverseerEvent, linkedToReplay = false): void {
     // Before the hook and before any fingerprint: the hook and the group see the user `sendDefaultPii` allows and the
     // scrubbed text.
-    const event = scrubEvent(this.withWireUser(raw));
+    const scrubbed = scrubEvent(this.withWireUser(raw));
+    const debugMeta = scrubbed.debug_meta ? undefined : debugMetaFor(scrubbed);
+    const event = debugMeta ? { ...scrubbed, debug_meta: debugMeta } : scrubbed;
     let result: ReturnType<NonNullable<OverseerConfig["beforeSend"]>>;
     try {
       result = this.config.beforeSend(copyForHook(event));

@@ -513,6 +513,7 @@ export {
   getClient,
   type OverseerConfig,
   type OverseerEvent,
+  type DebugImage,
   type UserContext,
   type Breadcrumb,
   type SeverityLevel,
