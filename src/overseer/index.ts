@@ -438,18 +438,20 @@ function sampleRateOption<T extends number | undefined>(name: string, value: unk
   return fallback;
 }
 
-/** Why an explicit `dsn` cannot be sent to, or null when it can. Never includes more of the DSN than its scheme. */
+/**
+ * Why an explicit `dsn` cannot be sent to, or null when it can. It never repeats any part of the DSN: one written without
+ * a scheme, such as `name:secret@host/path`, parses with its user name as the scheme, so not even the scheme is shown.
+ */
 function dsnProblem(dsn: unknown): string | null {
   if (typeof dsn !== "string") return `is ${describeGiven(dsn)}, not a string`;
   let url: URL;
   try {
     url = new URL(dsn);
   } catch {
-    const scheme = /^([a-z][a-z\d+.-]*):/i.exec(dsn);
-    return scheme ? `is not a valid URL (its scheme is \`${scheme[1].toLowerCase()}:\`)` : "has no scheme";
+    return /^[a-z][a-z\d+.-]*:/i.test(dsn) ? "is not a valid URL" : "has no scheme";
   }
   if (url.protocol === "http:" || url.protocol === "https:") return null;
-  return `has the scheme \`${url.protocol}\`, not \`http:\` or \`https:\``;
+  return "has a scheme other than `http:` or `https:`";
 }
 
 type ResolvedConfig = Omit<Required<OverseerConfig>, 'initialUser' | 'ignoreErrors' | 'defaultIgnoreErrors' | 'denyUrls' | 'allowUrls' | 'maxBreadcrumbs' | 'beforeBreadcrumb' | 'beforeSendTransaction' | 'sendDefaultPii' | 'selfHealing' | 'apiKey' | 'includeSourceContext' | 'inAppOrigins' | 'captureProcessErrors' | 'onDropped' | 'rateLimit' | 'dist' | 'tracesSampler' | 'messageSampleRate'> & {

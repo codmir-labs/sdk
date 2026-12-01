@@ -149,7 +149,7 @@ describe("dsn", () => {
 
   it("a DSN with another scheme behaves the same", async () => {
     await expectNothingSent("ftp://example.com/x");
-    expect(warnings()[0]).toContain("`ftp:`");
+    expect(warnings()[0]).toContain("has a scheme other than `http:` or `https:`");
   });
 
   it("captureEvent is reported too", () => {
@@ -180,7 +180,7 @@ describe("dsn", () => {
       start({ dsn });
       const text = warnings().join("\n");
       expect(warnings()).toHaveLength(1);
-      for (const secret of ["secret-value", "key=", "hunter2", "example.com", "@"]) expect(text).not.toContain(secret);
+      for (const secret of ["secret-value", "key=", "hunter2", "user", "ftp", "example.com", "@"]) expect(text).not.toContain(secret);
     }
   });
 
