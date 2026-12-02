@@ -29,6 +29,7 @@
  */
 
 import { generateId } from "../id";
+import { setClickPrivacy } from "../overseer/click-privacy";
 import { getClient } from "../overseer/index";
 import { runHideFlushes } from "../overseer/keepalive";
 import { utf8Bytes } from "../overseer/transport";
@@ -490,6 +491,9 @@ export class ReplayRecorder {
   start(options?: { userId?: string; tags?: Record<string, string> }): string | null {
     if (this.mode !== "idle") return this.replayId || null;
     if (typeof window === "undefined") return null;
+    // A click breadcrumb sends no text for what this replay masks or blocks, recorded or not on this visit.
+    const { maskSelectors, blockSelectors, maskAllText } = this.config.privacy;
+    setClickPrivacy({ selectors: [...maskSelectors, ...blockSelectors], maskAllText });
 
     const now = Date.now();
     const found = readStoredSession();
