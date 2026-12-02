@@ -117,7 +117,9 @@ describe("the privacy replay was started with", () => {
   });
 
   it("skips an invalid selector, hides with the others and throws nothing", async () => {
-    replayStarts({ maskSelectors: ["[data-x", ".secret"] });
+    // "[data-x" alone is closed by the parser and so valid; "a]" is not, so closest() throws on it and the skip really runs.
+    expect(() => document.body.closest("a]")).toThrow();
+    replayStarts({ maskSelectors: ["[data-x", "a]", ".secret"] });
     expect((await click('<div data-private><button>Pay</button></div>')).message).toBe("button");
     expect((await click('<div class="secret"><button>Pay</button></div>')).message).toBe("button");
     expect((await click("<button>Save</button>")).message).toBe('button "Save"');
