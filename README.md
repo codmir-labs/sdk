@@ -613,7 +613,7 @@ addBreadcrumb({ category: 'checkout', message: 'coupon applied' });
 | --- | --- |
 | Uncaught errors | `window` `error` events, captured with the file, line and column (`captureGlobalErrors`, default on) |
 | Unhandled rejections | `unhandledrejection` events (`captureUnhandledRejections`, default on) |
-| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text |
+| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
 | Request breadcrumbs | `fetch` and XHR: method, origin and path, status and duration; never the query string. The message names the path and the outcome: `GET /api/cart 500`, or `GET /api/cart failed` when no answer came back |
 | Navigation breadcrumbs | The first page (`/checkout`), then `pushState /checkout`, `replaceState /cart` and `popstate /`: the message names the page after the move, never its query; a fragment stays only when it is a route (`#/settings`, `#!/users/42`), see below |
 | Console breadcrumbs | `console.error` and `console.warn` by default (`trackConsole`; add `'info'`, `'log'` or `'debug'`): the arguments joined, secrets masked, cut to 200 characters. A message identical to the newest breadcrumb adds no new one and raises its `data.count` |
@@ -1418,6 +1418,7 @@ A list in `maskSelectors`, `blockSelectors` or `ignoreSelectors` is added to the
 duplicates: a team that adds `.card` still masks `[data-private]` and `.private`. The one way to leave a default out is
 `dropDefaultSelectors`, which names it by its exact string (`['.private']` suits a team whose own CSS uses that class).
 An entry that names no default is ignored, and `upload.debug` prints one line for it.
+The mask and block selectors also keep the text out of click breadcrumbs: a click on a button or link under one sends no text (see the warning under "Filtering noise").
 
 A mask covers more than text. Under `[data-private]` (and the rest of `maskSelectors`), under a contenteditable area
 while `maskAllInputs` is on, and everywhere with `maskAllText`:
@@ -1936,6 +1937,14 @@ init({
 > Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, and a
 > value under a harmless key in your `context` is sent as you wrote it, apart from what looks like a secret. Strip what
 > you must not send in `beforeSend`.
+>
+> A click on a button or link that is, or sits inside, an element matching a replay mask or block selector sends no text
+> at all, only its tag and its `#id` or first `.class`: `a.private`, not `a.private "john@example.com"`. The selectors are
+> `[data-private]`, `.private`, `[data-codmir-block]` and `[data-block-replay]`, always; once `startReplay` or
+> `ReplayRecorder.start` ran, also your `privacy.maskSelectors` and `privacy.blockSelectors`, less any default named in
+> `dropDefaultSelectors`; with `maskAllText: true` no click sends text. A selector the browser cannot parse is skipped.
+> Text that is sent is scrubbed of secrets only: an email address or a card number in a button's label is sent unless
+> the element is marked.
 
 > [!CAUTION]
 > The client key (`clientKey`) travels in every request from the browser as `x-overseer-key`; it identifies your

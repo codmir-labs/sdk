@@ -3,6 +3,8 @@
  * whatever the config says: `maskInputOptions.password` is forced on after the user's options are applied.
  */
 
+import { DEFAULT_BLOCK_SELECTORS, DEFAULT_MASK_SELECTORS } from "../overseer/click-privacy";
+
 export interface ReplayPrivacyConfig {
   /** Mask the value of every input, textarea and select. Default true. */
   maskAllInputs: boolean;
@@ -37,9 +39,9 @@ export interface ReplayPrivacyConfig {
 export const DEFAULT_PRIVACY: ReplayPrivacyConfig = {
   maskAllInputs: true,
   maskInputTypes: ["password", "credit-card"],
-  maskSelectors: ["[data-private]", ".private"],
+  maskSelectors: [...DEFAULT_MASK_SELECTORS],
   // `[data-block-replay]` is the pre-rrweb attribute; still honoured so existing markup stays private.
-  blockSelectors: ["[data-codmir-block]", "[data-block-replay]"],
+  blockSelectors: [...DEFAULT_BLOCK_SELECTORS],
   ignoreSelectors: [],
   dropDefaultSelectors: [],
   maskAllText: false,

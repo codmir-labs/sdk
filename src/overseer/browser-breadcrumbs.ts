@@ -5,6 +5,7 @@
  */
 
 import { addBreadcrumb, addRepeatedBreadcrumb, type Breadcrumb } from "./index";
+import { isTextPrivate } from "./click-privacy";
 import { listen, patch, type Stop } from "./lifecycle";
 import { trackNavigation as startNavigation } from "./navigation";
 import { redactSecrets } from "../logs/redact";
@@ -146,8 +147,8 @@ function getElementDescription(el: HTMLElement): string {
     description += `.${cls.split(" ")[0]}`;
   }
 
-  // Add text content for buttons/links
-  if (el.tagName === "BUTTON" || el.tagName === "A") {
+  // Add text content for buttons/links, unless the element or an ancestor is marked private
+  if ((el.tagName === "BUTTON" || el.tagName === "A") && !isTextPrivate(el)) {
     const text = el.textContent?.trim().slice(0, 50);
     if (text) {
       description += ` "${text}"`;
