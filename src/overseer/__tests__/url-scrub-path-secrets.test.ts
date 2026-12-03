@@ -39,6 +39,11 @@ describe("maskPathSecrets", () => {
     expect(maskPathSecrets("/other/a1")).toBe("/other/a1");
   });
 
+  it("only the segment right after a one-time-link word is judged as its code", () => {
+    expect(maskPathSecrets("/invite/X7K2P9/v2/step3")).toBe("/invite/[token]/v2/step3");
+    expect(maskPathSecrets("/reset/now/2")).toBe("/reset/now/2");
+  });
+
   it("a shape rule wins over [token]; an already masked segment is kept", () => {
     expect(maskPathSecrets(`/reset/${JWT}`)).toBe("/reset/[jwt]");
     expect(maskPathSecrets("/reset/[token]")).toBe("/reset/[token]");
