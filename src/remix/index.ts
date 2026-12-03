@@ -48,6 +48,7 @@ import {
   type OverseerConfig,
 } from "../overseer/index";
 import { Stops } from "../overseer/lifecycle";
+import { maskPathSecrets } from "../overseer/url-scrub";
 import { withHint, crash } from "../overseer/capture-hint";
 import { installPageErrors } from "../overseer/page-errors";
 import { installBrowserBreadcrumbs, type BrowserBreadcrumbOptions, type ConsoleMethod } from "../overseer/browser-breadcrumbs";
@@ -432,7 +433,7 @@ export function close(): void {
 
 function safeParseUrl(url: string): string {
   try {
-    return new URL(url).pathname;
+    return maskPathSecrets(new URL(url).pathname);
   } catch {
     return url;
   }

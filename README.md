@@ -1871,8 +1871,15 @@ CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
 - **URLs keep origin and path only, and a route fragment.** `fetch` and XHR breadcrumbs, navigation breadcrumbs, transactions and
   `request.url` drop the query string and every fragment but a route one: a fragment that starts with `#/` or `#!/` (a hash
   router such as `createHashHistory` or Vue's hash mode) is kept up to its first `?`, `=` or `&` (`#/access_token=abc` becomes `#/access_token`, so a router that rewrites an OAuth redirect leaks nothing), and any other fragment
-  (`#access_token=…`, `#id_token=…`, `#section-2`) is dropped. Path segments are kept as they are, in the path and in a route
-  fragment. So an `?access_token=` or an OAuth `#access_token=` in a URL does
+  (`#access_token=…`, `#id_token=…`, `#section-2`) is dropped. A secret-shaped path segment is masked, in the path and in a route
+  fragment, with the words the log text uses. Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
+  digits are `[hex]`, a run of 25 or more of `A-Za-z0-9_-+=` with a digit, a lower and an upper case letter is `[secret]`, and the segment after
+  a one-time-link word (`reset`, `reset-password`, `password-reset`, `invite`, `invites`, `invitation`, `invitations`, `token`, `tokens`,
+  `verify`, `verify-email`, `confirm`, `activate`, `magic`, `magic-link`, `unsubscribe`, in any case) is `[token]` when it is a UUID, has a digit or is
+  16 or more characters long. `/reset/abcdef0123456789abcdef0123456789` is sent as `/reset/[hex]`, `/invite/X7K2P9` as `/invite/[token]`,
+  `#/reset/<code>` as `#/reset/[token]`. Every other segment stays: `/users/42`, `/docs/getting-started`, `/projects/<uuid>`,
+  `main.3f9a8b7c6d5e4f3a2b1c.js`, a long lowercase slug. The same masking covers the transaction name, the replay's page address and the feedback's page path.
+  So an `?access_token=` or an OAuth `#access_token=` in a URL does
   not ride along with your errors, and neither does a `user:password@` (a protocol-relative or padded URL included). A `data:` URL
   is its media type and payload size (`data:image/png;base64,[80000 bytes]`), `blob:` keeps the scrubbed URL inside it, `about:`
   its path, any other scheme without `//` (`javascript:`, `mailto:`) only the scheme, and no URL is longer than 1,024

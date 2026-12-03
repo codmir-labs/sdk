@@ -67,9 +67,10 @@ describe("scrubUrl", () => {
     ["http://[bad#/route?x=1", undefined, "http://[bad#/route"],
   ])("fragment: %s", (raw, base, want) => expect(scrubUrl(raw, base)).toBe(want));
 
-  it("masks no path segment, so a route fragment segment is kept as a path segment is", () => {
-    expect(scrubUrl("https://app.test/reset/abcdef0123456789abcdef")).toBe("https://app.test/reset/abcdef0123456789abcdef");
-    expect(scrubUrl("https://app.test/#/reset/abcdef0123456789abcdef")).toBe("https://app.test/#/reset/abcdef0123456789abcdef");
+  it("masks a secret-shaped path segment, in a path and in a route fragment; the rule's own tests are in url-scrub-path-secrets", () => {
+    expect(scrubUrl("https://app.test/reset/abcdef0123456789abcdef")).toBe("https://app.test/reset/[hex]");
+    expect(scrubUrl("https://app.test/#/reset/abcdef0123456789abcdef")).toBe("https://app.test/#/reset/[hex]");
+    expect(scrubUrl("https://app.test/users/42/docs/getting-started")).toBe("https://app.test/users/42/docs/getting-started");
   });
 
   it("takes a URL object and nothing", () => {

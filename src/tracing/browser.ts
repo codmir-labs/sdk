@@ -10,7 +10,7 @@
 
 import { releaseTrace, setStandingRoot } from "./context";
 import { isLive, listen, Stops, type Installed } from "../overseer/lifecycle";
-import { routeFragment, scrubUrl } from "../overseer/url-scrub";
+import { maskPathSecrets, routeFragment, scrubUrl } from "../overseer/url-scrub";
 import { startTransaction } from "./index";
 import type { Span, Transaction } from "./span";
 import { observeWebVitals, type WebVitals, type WebVitalsObserver } from "./web-vitals";
@@ -90,7 +90,7 @@ export function startBrowserTracing(options: BrowserTracingOptions = {}): () => 
     const route = options.routeName?.(pathname, kind) || undefined;
     const tx = startTransaction({
       op: kind,
-      name: route || pathname,
+      name: route || maskPathSecrets(pathname),
       startTime: kind === "pageload" ? pageloadStart() : undefined,
       data: { url: route ? routeUrl(route) : scrubUrl(window.location.href) },
     });

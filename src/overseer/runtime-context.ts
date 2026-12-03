@@ -4,7 +4,7 @@
  * Nothing here reads headers, cookies, a body or a query string.
  */
 
-import { routeFragment } from "./url-scrub";
+import { maskPathSecrets, routeFragment } from "./url-scrub";
 
 export interface ContextEntry {
   name?: string;
@@ -204,5 +204,5 @@ export function browserRequest(): { url: string } | undefined {
   if (typeof window === "undefined" || !window.location) return undefined;
   const { protocol, host, pathname, hash } = window.location;
   if (!protocol) return undefined;
-  return { url: `${protocol}//${host}${pathname}${routeFragment(hash ?? "")}` };
+  return { url: `${protocol}//${host}${maskPathSecrets(pathname)}${routeFragment(hash ?? "")}` };
 }
