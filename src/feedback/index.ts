@@ -13,6 +13,7 @@
 
 import type { FeedbackContext } from "../overseer/index";
 import { feedbackUrl } from "../endpoints";
+import { maskPathSecrets } from "../overseer/url-scrub";
 import { isSdkRequest, resolveUrl, shouldPropagate } from "../tracing/url-match";
 import { SDK_INFO } from "../version";
 
@@ -144,7 +145,7 @@ const iso = (v: unknown): string | undefined => {
 /** The pathname of a path or URL: never a query, a fragment or an origin. */
 const pathOf = (v: unknown): string | undefined => {
   try {
-    return typeof v === "string" ? str(new URL(v, "http://a").pathname, 500) : undefined;
+    return typeof v === "string" ? str(maskPathSecrets(new URL(v, "http://a").pathname), 500) : undefined;
   } catch {
     return undefined;
   }
@@ -171,7 +172,7 @@ function lastFailed(ctx: FeedbackContext, now: number): unknown {
     if (!shouldPropagate(url, ctx.tracePropagationTargets)) continue;
     // the SDK's own requests (ingest, replay, feedback) are not the app's
     if (isSdkRequest(url, ctx.dsn)) continue;
-    return { method: data.method, path: url.pathname, status: data.status, at };
+    return { method: data.method, path: maskPathSecrets(url.pathname), status: data.status, at };
   }
   return undefined;
 }

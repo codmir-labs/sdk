@@ -1,6 +1,6 @@
 /** URL helpers shared by the request instrumentation and `@codmir/sdk/feedback`. Browser-safe, imports nothing. */
 
-import { scrubUrl, scrubUrlsIn } from "../overseer/url-scrub";
+import { maskPathSecrets, scrubUrl, scrubUrlsIn } from "../overseer/url-scrub";
 import { feedbackUrl, ingestUrl, patchesManifestUrl, replayUrl } from "../endpoints";
 
 export function resolveUrl(raw: string): URL | null {
@@ -26,7 +26,7 @@ export function scrubRequestUrl(raw: string): string {
  * `about:`) the scrubbed form. `scrubbed` is the `scrubUrl` of the same URL.
  */
 export function spanUrl(url: URL, scrubbed: string): string {
-  return url.href.startsWith(`${url.protocol}//`) && url.origin !== "null" ? `${url.origin}${url.pathname}` : scrubbed;
+  return url.href.startsWith(`${url.protocol}//`) && url.origin !== "null" ? `${url.origin}${maskPathSecrets(url.pathname)}` : scrubbed;
 }
 
 /**
@@ -44,7 +44,7 @@ export function scrubErrorText(message: string, requestUrl: string): string {
  * payload). `scrubbed` is the `scrubUrl` of the same URL.
  */
 export function requestPath(url: URL, scrubbed: string): string {
-  return url.href.startsWith(`${url.protocol}//`) ? url.pathname : scrubbed;
+  return url.href.startsWith(`${url.protocol}//`) ? maskPathSecrets(url.pathname) : scrubbed;
 }
 
 /**

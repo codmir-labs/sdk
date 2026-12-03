@@ -14,6 +14,7 @@
  */
 
 import type { Breadcrumb, UserContext } from "./index";
+import { maskPathSecrets } from "./url-scrub";
 
 export interface RequestScope {
   /** Origin and path, or just the path when the origin is unknown. No query, no fragment, no credentials. */
@@ -172,9 +173,9 @@ export function requestScopeFrom(input: { url: string; method: string; host?: st
   let url: string;
   try {
     const u = new URL(input.url);
-    url = `${u.origin === "null" ? `${u.protocol}//` : u.origin}${u.pathname}`;
+    url = `${u.origin === "null" ? `${u.protocol}//` : u.origin}${maskPathSecrets(u.pathname)}`;
   } catch {
-    const path = cutAtQuery(input.url) || "/";
+    const path = maskPathSecrets(cutAtQuery(input.url) || "/");
     // A Host header is the caller's own text: take only a plain host[:port], never anything with a path or credentials.
     const host = input.host && /^[A-Za-z0-9.-]+(:\d+)?$|^\[[0-9A-Fa-f:]+\](:\d+)?$/.test(input.host) ? input.host : null;
     const proto = input.protocol === "https" || input.protocol === "http" ? input.protocol : "http";

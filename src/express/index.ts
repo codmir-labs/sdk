@@ -47,6 +47,7 @@ import {
   type SeverityLevel,
 } from "../overseer/index";
 import { Stops } from "../overseer/lifecycle";
+import { maskPathSecrets } from "../overseer/url-scrub";
 import { withHint, crash } from "../overseer/capture-hint";
 import { instrumentFetch } from "../tracing/fetch";
 import { startTransaction, withActiveSpan, type Span } from "../tracing/index";
@@ -211,7 +212,7 @@ export function close(timeoutMs?: number): Promise<boolean> {
 
 /** The request's path, never its query string or fragment: a breadcrumb or transaction name is an event field too. */
 function pathOnly(req: ExpressRequest): string {
-  return (req.originalUrl || req.url).split(/[?#]/)[0] || "/";
+  return maskPathSecrets((req.originalUrl || req.url).split(/[?#]/)[0] || "/");
 }
 
 /** Origin and path of the request, and its method. Never the query string, headers or cookies (the Host header only names the origin). */
@@ -260,7 +261,7 @@ export function requestHandler(): RequestMiddleware {
         data: {
           method: req.method,
           url: pathOnly(req),
-          path: req.path,
+          path: maskPathSecrets(req.path),
         },
         level: "info",
       }),
@@ -479,7 +480,7 @@ export function tracingHandler(): RequestMiddleware {
 
       // The route pattern, never the raw URL: `/users/:id` groups, `/users/42` would be one transaction per id.
       const routePath = typeof req.route?.path === "string" ? req.route.path : undefined;
-      tx.name = `${req.method} ${routePath ? `${req.baseUrl ?? ""}${routePath}` : req.path || req.url}`;
+      tx.name = `${req.method} ${routePath ? `${req.baseUrl ?? ""}${routePath}` : maskPathSecrets(req.path || req.url)}`;
       tx.setData("http.response.status_code", res.statusCode);
       tx.setStatus(res.statusCode >= 500 ? "error" : "ok");
       tx.end();

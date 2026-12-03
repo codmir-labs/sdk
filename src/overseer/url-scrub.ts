@@ -15,15 +15,73 @@ const TRAILING = ".,;:!)]}";
 
 const clip = (s: string): string => (s.length > MAX_URL_LENGTH ? s.slice(0, MAX_URL_LENGTH) : s);
 
+const MASKED = /^\[(?:secret|token|jwt|email|ip|id|uuid|hex|num|cookie|redacted)\]$/;
+const JWT = /^eyJ[\w-]{5,}\.[\w-]{5,}(?:\.[\w-]*)?$/;
+const HEX_LONG = /^[0-9a-fA-F]{21,}$/;
+const RANDOM_RUN = /^[A-Za-z0-9_+=-]{25,}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A segment after one of these names a one-time link's code: `/reset/<code>`, `/invite/<code>`. */
+const ONE_TIME = new Set([
+  "reset", "reset-password", "password-reset", "invite", "invites", "invitation", "invitations", "token", "tokens",
+  "verify", "verify-email", "confirm", "activate", "magic", "magic-link", "unsubscribe",
+]);
+
+const decoded = (seg: string): string => {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+};
+
+/** The shape rules, on a decoded segment: the placeholder it becomes, or `undefined`. */
+function shapeOf(seg: string): string | undefined {
+  if (JWT.test(seg)) return "[jwt]";
+  if (HEX_LONG.test(seg)) return "[hex]";
+  if (RANDOM_RUN.test(seg) && /\d/.test(seg) && /[a-z]/.test(seg) && /[A-Z]/.test(seg)) return "[secret]";
+  return undefined;
+}
+
+/**
+ * Masks the secret-shaped segments of a URL path (the text between slashes, judged whole, decoded first): a JWT is `[jwt]`,
+ * 21 or more hex digits `[hex]`, a random-looking run (25 or more of `A-Za-z0-9_-+=` with a digit, a lower and an upper case
+ * letter) `[secret]`, and the segment after a one-time-link word (`/reset/`, `/invite/`, `/verify/`, `/magic/`, …) `[token]` when it is a
+ * UUID, holds a digit or is 16 or more characters long. Every other byte stays, so `/users/42`, `/docs/getting-started`, `/projects/<uuid>`,
+ * `main.3f9a8b7c6d5e4f3a2b1c.js` and an already masked placeholder are kept, and masking twice changes nothing. The same words as the log text's.
+ */
+export function maskPathSecrets(path: string): string {
+  let after = false;
+  return path
+    .split("/")
+    .map((raw) => {
+      const seg = decoded(raw);
+      const wasAfter = after;
+      after = ONE_TIME.has(seg.toLowerCase());
+      if (MASKED.test(seg)) return raw;
+      const shape = shapeOf(seg);
+      if (shape) return shape;
+      return wasAfter && (UUID.test(seg) || /\d/.test(seg) || seg.length >= 16) ? "[token]" : raw;
+    })
+    .join("/");
+}
+
+/** `maskPathSecrets` for the path of a whole, possibly unparseable URL: what comes before the path (`scheme://host`) stays. */
+function maskUrlPath(text: string): string {
+  const m = /^((?:[A-Za-z][A-Za-z0-9+.-]*:)?[/\\]{2}[^/\\]*)([^]*)$/.exec(text);
+  return m ? m[1] + maskPathSecrets(m[2]!) : maskPathSecrets(text);
+}
+
 /**
  * The route a fragment holds: `#/a/b` or `#!/a/b` cut at its first `?`, `=`, `&` or second `#`, else "". A key=value pair is no page: `#/access_token=abc&x=1` is
  * `#/access_token`, `#/search/q=shoes` is `#/search/q`, `#!/users/42?tab=keys` is `#!/users/42`. Anything else
- * (`#access_token=…`, `#id_token=…`, `#section-2`) is not a route and is dropped. Path segments are kept as they are, as in a path.
+ * (`#access_token=…`, `#id_token=…`, `#section-2`) is not a route and is dropped. Its segments are masked like a path's (`maskPathSecrets`): `#/reset/<token>` is `#/reset/[token]`.
  */
 export function routeFragment(hash: string): string {
   if (!/^#!?\//.test(hash)) return "";
   const end = hash.slice(1).search(/[?#=&]/);
-  return end < 0 ? hash : hash.slice(0, end + 1);
+  const route = end < 0 ? hash : hash.slice(0, end + 1);
+  const prefix = route.startsWith("#!") ? "#!" : "#";
+  return prefix + maskPathSecrets(route.slice(prefix.length));
 }
 
 /** The text from the first `#` on, or "". */
@@ -39,7 +97,7 @@ function cut(s: string): string {
 }
 
 /**
- * What a URL is: origin and path of a hierarchical one (credentials and query dropped; a fragment dropped unless it is a route, see `routeFragment`), a relative URL keeps
+ * What a URL is: origin and path of a hierarchical one, its secret-shaped path segments masked (`maskPathSecrets`) (credentials and query dropped; a fragment dropped unless it is a route, see `routeFragment`), a relative URL keeps
  * its path. A `data:` URL keeps its media type and the size of its payload, `blob:` the scrubbed URL inside it, `about:`
  * its path, and any other scheme without `//` (`javascript:`, `mailto:`) only the scheme, since the rest can be code or an address.
  * With `base` (the page's own address) a relative or protocol-relative URL is resolved first, so `?page=2` or `../x` still
@@ -63,9 +121,9 @@ export function scrubUrl(raw: unknown, base?: string): string {
   if (!rest.startsWith("//")) return `${name}:`;
   try {
     const u = new URL(text);
-    return clip(`${u.origin === "null" ? `${u.protocol}//` : u.origin}${u.pathname}${routeFragment(u.hash)}`);
+    return clip(`${u.origin === "null" ? `${u.protocol}//` : u.origin}${maskPathSecrets(u.pathname)}${routeFragment(u.hash)}`);
   } catch {
-    return clip(cut(text) + routeFragment(fragmentOf(text)));
+    return clip(maskUrlPath(cut(text)) + routeFragment(fragmentOf(text)));
   }
 }
 
@@ -73,12 +131,12 @@ function relative(text: string, base: string | undefined): string {
   if (base) {
     try {
       const u = new URL(text, base);
-      return `${u.origin === "null" ? `${u.protocol}//` : u.origin}${u.pathname}${routeFragment(u.hash)}`;
+      return `${u.origin === "null" ? `${u.protocol}//` : u.origin}${maskPathSecrets(u.pathname)}${routeFragment(u.hash)}`;
     } catch {
       // fall through to the cut
     }
   }
-  return cut(text) + routeFragment(fragmentOf(text));
+  return maskUrlPath(cut(text)) + routeFragment(fragmentOf(text));
 }
 
 /**

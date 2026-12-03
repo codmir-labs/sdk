@@ -5,13 +5,13 @@
 
 import { addBreadcrumb } from "./index";
 import { listen, patch, type Stop } from "./lifecycle";
-import { routeFragment, scrubUrl } from "./url-scrub";
+import { maskPathSecrets, routeFragment, scrubUrl } from "./url-scrub";
 
 /** The page's address, or `undefined` where there is no `location`. */
 const here = (): string | undefined => (typeof window === "undefined" ? undefined : window.location?.href);
 
 /** The page's path and its route fragment (`/app#/settings`): what a message names. A hash that is no route is left out. */
-const page = (): string => `${window.location.pathname}${routeFragment(window.location.hash)}`;
+const page = (): string => `${maskPathSecrets(window.location.pathname)}${routeFragment(window.location.hash)}`;
 
 /** Starts the route breadcrumbs; the returned function ends them. */
 export function trackNavigation(): Stop {

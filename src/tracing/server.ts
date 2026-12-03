@@ -6,6 +6,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { maskPathSecrets } from "../overseer/url-scrub";
 import { setContextStrategy, withActiveSpan } from "./context";
 import { requestScopeFrom, shareRequestScopeStore, withRequestScope, type RequestScope } from "../overseer/request-scope";
 import { flushInBackground, isServerlessRuntime } from "../overseer/flush-in-background";
@@ -65,7 +66,7 @@ export function finishWithStatus(tx: Transaction, status: number | undefined): v
 /** The path of a request URL, without query string or fragment; `/` for something unparseable. */
 export function pathOf(url: string): string {
   try {
-    return new URL(url, "http://localhost").pathname || "/";
+    return maskPathSecrets(new URL(url, "http://localhost").pathname) || "/";
   } catch {
     return "/";
   }
