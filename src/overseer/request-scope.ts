@@ -7,7 +7,7 @@
  * the caller wraps it in `withRequestScope`; `installNodeTracingContext` (tracing/server.ts) swaps in AsyncLocalStorage,
  * so a capture anywhere in the handler's async tail sees its own request and never another's.
  *
- * The scope also holds the request's user, tags, breadcrumbs, conversation id and session id, so `setUser`, `setTag`, `setTags`, `addBreadcrumb`, `setConversationId` and `setSessionId`
+ * The scope also holds the request's user, tags, extras, breadcrumbs, conversation id and session id, so `setUser`, `setTag`, `setTags`, `setExtra`, `addBreadcrumb`, `setConversationId` and `setSessionId`
  * inside a request never reach another one, and an event or transaction takes the process-wide state with the request's on
  * top. Where the scope does not survive an `await` (no `installNodeTracingContext`), a later write is outside it and is the
  * client's.
@@ -28,6 +28,8 @@ export interface RequestScope {
   user?: UserContext | null;
   /** The request's own tags, set by `setTag` and `setTags` inside it. They win over the process-wide tags, key by key. */
   tags?: Record<string, string>;
+  /** The request's own extras, set by `setExtra` inside it. They win over the process-wide extras, key by key. */
+  extras?: Record<string, unknown>;
   /** The request's own breadcrumbs, at most the newest 20, which an event carries after the process-wide ones. */
   breadcrumbs?: Breadcrumb[];
   /** The request's conversation id, set by `setConversationId` inside it. `undefined`: not set, so the client's is used; `null`: none. */

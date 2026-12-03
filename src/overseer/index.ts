@@ -576,6 +576,7 @@ class OverseerClient {
   private replayHook: ReplayHook | null = null;
   private user: UserContext | null = null;
   private tags: Record<string, string> = {};
+  private extras: Record<string, unknown> = {};
   private breadcrumbs: Breadcrumb[] = [];
   private eventQueue: QueuedEvent[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -786,7 +787,8 @@ class OverseerClient {
       user: fields?.user ? { ...this.userOf(), ...fields.user } : this.userOf() || undefined,
       tags: { ...this.tagsOf(), ...stringTags(fields?.tags) },
       extra: {
-        // No request, headers, cookies, query, params or body, whatever the caller passed.
+        // No request, headers, cookies, query, params or body, whatever the caller passed. What `setExtra` set comes first, so the call's own `extra` wins.
+        ...sanitizeExtra(this.extrasOf()),
         ...(err.thrown === undefined ? {} : sanitizeExtra({ thrown: err.thrown })),
         ...sanitizeExtra(fields ? fields.extra : context),
         conversationId,
@@ -828,6 +830,7 @@ class OverseerClient {
       message,
       user: this.userOf() || undefined,
       tags: this.tagsOf(),
+      ...this.messageExtra(),
       breadcrumbs: this.breadcrumbsOf(),
       environment: this.config.environment,
       release: this.config.release,
@@ -960,6 +963,17 @@ class OverseerClient {
     return { ...this.tags, ...getRequestScope()?.tags };
   }
 
+  /** The extras an event gets: the process-wide ones overlaid with the request's own, which win key by key. A copy, not yet cleaned. */
+  private extrasOf(): Record<string, unknown> {
+    return { ...this.extras, ...getRequestScope()?.extras };
+  }
+
+  /** A message's `extra`: the extras set by `setExtra`, cleaned, and no `extra` key at all when none are set. */
+  private messageExtra(): { extra?: Record<string, unknown> } {
+    const extra = sanitizeExtra(this.extrasOf());
+    return Object.keys(extra).length > 0 ? { extra } : {};
+  }
+
   /** The breadcrumbs an event gets: the process-wide ones, then the request's own, the newest `maxBreadcrumbs`. A copy. */
   private breadcrumbsOf(): Breadcrumb[] {
     const own = getRequestScope()?.breadcrumbs;
@@ -979,8 +993,11 @@ class OverseerClient {
     else this.tags = { ...this.tags, ...tags };
   }
 
+  /** Inside a request the extra is the request's: it never reaches another request or the process-wide extras. Cleaned when an event is built. */
   setExtra(key: string, value: unknown): void {
-    // Store in next event context
+    const scope = scopeForWrite();
+    if (scope) scope.extras = { ...scope.extras, [key]: value };
+    else this.extras[key] = value;
   }
 
   /** Inside a request the id is the request's own, and the client's is left alone. */
