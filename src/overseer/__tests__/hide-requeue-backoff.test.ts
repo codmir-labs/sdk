@@ -139,4 +139,78 @@ describe("a batch put back at page hide", () => {
     expect(doomed()).toBe(tries);
     c.close();
   });
+
+  it("is retried once, not once per batch, when two batches fail at the same hide", async () => {
+    const c = client();
+    // Two keepalive sends are in flight together (the page hides twice in a row), and the server answers both 503.
+    const answers: Array<() => void> = [];
+    respond = () => new Promise<Response>((resolve) => answers.push(() => resolve(unavailable())));
+    await capture(c, "first");
+    await hide();
+    await capture(c, "second");
+    await hide();
+    expect(calls.map((x) => x.keepalive)).toEqual([true, true]);
+    for (const answer of answers) answer();
+    await vi.advanceTimersByTimeAsync(0);
+    respond = unavailable;
+
+    // One retry at the first backoff step, and one at each later step (1 s, 2 s, 4 s): never two sends together.
+    await vi.advanceTimersByTimeAsync(999);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(calls).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls).toHaveLength(5);
+
+    // Once the server takes them, both batches go out, and nothing is sent again.
+    respond = () => new Response("{}", { status: 200 });
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(calls.slice(2).flatMap((x) => x.messages)).toEqual(expect.arrayContaining(["first:ee", "second:e"]));
+    const done = calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(calls).toHaveLength(done);
+    c.close();
+  });
+
+  it("sends the events queued behind a batch that refused() ended after 1 s, not after the Retry-After", async () => {
+    const c = client();
+    let doomedTries = 0;
+    let finish: (() => void) | null = null;
+    respond = (call) => {
+      if (!call.messages.includes("doomed:e")) return new Response("{}", { status: 200 });
+      doomedTries++;
+      const answer = new Response("down", { status: 503, headers: { "Retry-After": "30" } });
+      // The fifth answer arrives late, and ends the batch.
+      if (doomedTries === 5) return new Promise<Response>((resolve) => (finish = () => resolve(answer)));
+      return answer;
+    };
+    await capture(c, "doomed");
+    for (let i = 0; i < 5; i++) {
+      await hide();
+      await capture(c, `other${i}`);
+    }
+    expect(doomedTries).toBe(5);
+    // While the fifth send is unanswered the retry waiting from the earlier failures comes due, finds nothing to send,
+    // and leaves no retry waiting.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(doomedTries).toBe(5);
+    const before = calls.length;
+    await capture(c, "late");
+    finish!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toHaveLength(before);
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(calls).toHaveLength(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(calls.slice(before).flatMap((x) => x.messages)).toContain("late:eee");
+    expect(calls.slice(before).every((x) => !x.messages.includes("doomed:e"))).toBe(true);
+    c.close();
+  });
 });
