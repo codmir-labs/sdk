@@ -1812,10 +1812,9 @@ class OverseerClient {
       this.tellDropped(events.length, res.status, undefined, events);
       return { kind: "drop" };
     }
-    const retryAfter = Number(res.headers?.get?.("retry-after"));
     return {
       kind: "retry",
-      retryAfterMs: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined,
+      retryAfterMs: retryAfterMs(res),
       ...(res.status >= 500 ? { serverStatus: res.status } : {}),
     };
   }
@@ -1889,9 +1888,19 @@ class OverseerClient {
 
   /** One keepalive request for a batch. When the server does not take it for a reason a retry could cure, it becomes a pending batch, whole. */
   private sendOnHide(batch: QueuedEvent[], body: string, release: () => void, before?: PendingBatch): void {
-    const failed = (status?: number): void => {
-      if (this.refused(batch, before, status !== undefined && status >= 500 ? status : undefined)) this.retryAttempt = 0;
-      this.armFlush();
+    const failed = (status?: number, retryAfterMs?: number): void => {
+      if (this.refused(batch, before, status !== undefined && status >= 500 ? status : undefined)) {
+        this.retryAttempt = 0;
+        this.armFlush();
+        return;
+      }
+      // The batch was kept for another try: it waits the retry backoff, and the server's Retry-After, like a failed normal send.
+      if (this.closed || this.retryTimer) return;
+      if (this.flushTimer) {
+        clearTimeout(this.flushTimer);
+        this.flushTimer = null;
+      }
+      this.scheduleRetry(retryAfterMs);
     };
     fetch(this.endpoint(), {
       method: "POST",
@@ -1901,7 +1910,9 @@ class OverseerClient {
     })
       .then((res) => {
         if (res.ok) this.okSeq++;
-        else if (isRetryableStatus(res.status)) failed(res.status);
+        else if (isRetryableStatus(res.status)) {
+          failed(res.status, retryAfterMs(res));
+        }
       })
       .catch(() => failed())
       .finally(release);
@@ -1920,6 +1931,12 @@ class OverseerClient {
   getOverseerKey(): string {
     return this.config.clientKey || this.config.overseerKey;
   }
+}
+
+/** The server's Retry-After, in ms, when it sent a usable one. */
+function retryAfterMs(res: Response): number | undefined {
+  const retryAfter = Number(res.headers?.get?.("retry-after"));
+  return Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined;
 }
 
 // =============================================================================
