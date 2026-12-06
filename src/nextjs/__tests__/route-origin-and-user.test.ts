@@ -111,6 +111,19 @@ describe("the user of a route that threw", () => {
     expect(events()[0].request.url).toBe("http://shop.example/api/x");
   });
 
+  it("the error hook keeps its own url, as for a rewritten route, and still takes the user the route set", async () => {
+    const handler = withCodmirTracing(async () => {
+      setUser({ id: "thrower" });
+      throw new Error("rewritten");
+    });
+    const err = await thrownBy(() => handler(req("http://localhost:3000/api/internal", { host: "shop.example" })));
+    await captureRouterError(err, routerRequest, routeContext);
+    await flush();
+    expect(events()).toHaveLength(1);
+    expect(events()[0].user?.id).toBe("thrower");
+    expect(events()[0].request.url).toBe("http://shop.example/api/x");
+  });
+
   it("captureRequestError, with and without the request, sends the user too", async () => {
     const first = await thrownBy(() => throwing("thrower")(req("http://localhost:3000/api/x")));
     captureRequestError(first, { routePath: "/api/x" }, req("http://localhost:3000/api/x"));
