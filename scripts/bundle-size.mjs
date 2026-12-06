@@ -5,7 +5,7 @@
 //
 // Method: every entry of package.json `exports` (but ./package.json) is built from dist/ with esbuild, from a module
 // that re-exports everything the entry exports, so nothing is tree-shaken; the sizes are minified bytes and gzip level 9.
-import { console } from "node:console";
+import console from "node:console";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import process from "node:process";
