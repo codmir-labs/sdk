@@ -1976,7 +1976,7 @@ With `selfHealing: { enabled: true }` and a DSN, the browser client fetches a pa
 with `manifestSecret` (else the client key) and applies its patches only when the signature matches. A patch can
 replace text, inject CSS, set attributes, replace HTML or inject a script; a script is loaded only from the DSN's own
 origin. Patches are re-applied when the DOM changes, and a patch that throws is reported with `captureException`.
-Leave it off unless you serve that manifest.
+Leave it off unless you serve that manifest. With `enabled: false` the client never fetches it.
 
 </details>
 
@@ -1997,7 +1997,7 @@ Leave it off unless you serve that manifest.
 | `release` | the first set of `CODMIR_RELEASE`, `VERCEL_GIT_COMMIT_SHA`, `RAILWAY_GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `SOURCE_VERSION`, `CF_PAGES_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`, else `'unknown'` | Your release version (request field cut to 64 characters) |
 | `dist` | none | The distribution of the release, such as a build number. Bundled apps (React Native, for one) use it to tell builds apart and to match source maps. Sent on error and message events as `dist` beside `release`, not on transactions; cut to 64 characters |
 | `service` | none | Service name on each request (cut to 64 characters) |
-| `enabled` | `true` | `false` makes every capture a no-op that returns `''` |
+| `enabled` | `true` | `false` makes every capture a no-op that returns `''`, and `init` starts no patch runtime and adds no page listener |
 | `debug` | `false` | Logs `[Overseer]` lines: init, failed sends, retries, events the server dropped |
 | `sampleRate` | `1` | Share of errors kept (0 to 1), and of messages too unless `messageSampleRate` is set. A value that is not a number from 0 to 1 (`NaN` from an unset environment variable read with `Number`, a string, `1.5`) is not used: the client warns once at init and uses the default. This holds for `messageSampleRate`, `tracesSampleRate`, `replaysSessionSampleRate` and `replaysOnErrorSampleRate` too |
 | `messageSampleRate` | none | Share of message events kept (0 to 1). When set it replaces `sampleRate` for messages; errors keep `sampleRate` |

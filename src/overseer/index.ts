@@ -737,6 +737,9 @@ class OverseerClient {
       });
     }
 
+    // A disabled client captures nothing, so it adds no page listener and fetches and applies no patch.
+    if (!this.config.enabled) return;
+
     this.unregisterHideFlush?.();
     this.unregisterHideFlush = onHideFlush(() => this.flushOnHide());
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
