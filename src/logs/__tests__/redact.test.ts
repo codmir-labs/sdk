@@ -123,6 +123,8 @@ describe("redact: property", () => {
       ["no quote, as before", "Copy token=abc123def", "Copy token=[secret]"],
       ["a single-quoted text around it", "it says 'token=abc123'", "it says 'token=[secret]'"],
       ["a quote then a comma", "token=abc',", "token=[secret]',"],
+      ["a quote then the other quote", `button "it says 'token=abc123'"`, `button "it says 'token=[secret]'"`],
+      ["a quote then a space", "it says 'token=abc123' twice", "it says 'token=[secret]' twice"],
     ])("keeps the quote after the value: %s", (_name, text, expected) => {
       expect(redact(text)).toBe(expected);
       expect(redactSecrets(text)).toBe(expected);
