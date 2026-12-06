@@ -6,7 +6,8 @@ container's output. In each one the same bug is planted: `/report` fails five ti
 called its upstream with. The data is made up.
 
 ```bash
-npm install
+npm run build                                   # repo root: the example uses the built dist
+cd examples/log-read && npm install
 npx codmir-logs logs/app.log
 ```
 
