@@ -125,4 +125,23 @@ describe("the log monitor", () => {
     expect(events[0].event.fingerprint).toEqual(["codmir-logs", KEY]);
     expect(events[0].group.fingerprint).toEqual(["codmir-logs", KEY]);
   });
+
+  it("keeps the two-element key for a standalone cloud when nothing is set or detected", async () => {
+    for (const name of ["CODMIR_ENVIRONMENT", "VERCEL_ENV", "NODE_ENV"]) vi.stubEnv(name, "");
+    await run({ apiKey: "osk_testkey0123456789", dsn: url });
+    expect(events).toHaveLength(1);
+    expect(events[0].event.fingerprint).toEqual(["codmir-logs", KEY]);
+    expect(events[0].group.fingerprint).toEqual(["codmir-logs", KEY]);
+    expect(events[0].event.environment).toBeUndefined();
+  });
+
+  it("keys a standalone cloud by the environment it detects", async () => {
+    for (const name of ["CODMIR_ENVIRONMENT", "VERCEL_ENV"]) vi.stubEnv(name, "");
+    vi.stubEnv("NODE_ENV", "staging");
+    await run({ apiKey: "osk_testkey0123456789", dsn: url });
+    expect(events).toHaveLength(1);
+    expect(events[0].event.fingerprint).toEqual(["codmir-logs", KEY, "staging"]);
+    expect(events[0].group.fingerprint).toEqual(["codmir-logs", KEY, "staging"]);
+    expect(events[0].event.environment).toBe("staging");
+  });
 });
