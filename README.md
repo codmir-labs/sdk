@@ -2475,19 +2475,19 @@ const ticket = await client.createTicket({
   title: 'Fix login bug',
   type: 'bug',
   priority: 'high',
-  projectId: 'project-123',
+  projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 
 // AI chat
 const response = await client.chat('How is auth implemented?', {
-  projectId: 'project-123',
+  projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 
 // Agent tasks
 const task = await client.createAgentTask({
   type: 'code_review',
   prompt: 'Review this PR for security issues',
-  projectId: 'project-123',
+  projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 ```
 
@@ -2548,12 +2548,12 @@ import type { ReplayRecorderConfig, ReplayPrivacyConfig } from '@codmir/sdk/repl
 import type { Span, TransactionEvent } from '@codmir/sdk/tracing';
 ```
 
-Zod schemas validate API input before you send it:
+Zod schemas validate API input before you send it. A `projectId` or `assigneeId` is the platform's own id (a cuid such as `cjld2cjxh0000qzrmn831i7rn`), not a UUID; any non-empty string passes:
 
 ```ts
 import { CreateTicketSchema } from '@codmir/sdk/types';
 
-const input = CreateTicketSchema.parse({ title: 'Fix login bug', projectId: crypto.randomUUID(), type: 'bug' });
+const input = CreateTicketSchema.parse({ title: 'Fix login bug', projectId: 'cjld2cjxh0000qzrmn831i7rn', type: 'bug' });
 ```
 
 The AI-monitoring and agent types the root used to export (`AIMonitorConfig`, `AIUsageSummary`, `AgentSession`,
