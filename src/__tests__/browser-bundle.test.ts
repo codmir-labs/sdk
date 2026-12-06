@@ -198,6 +198,25 @@ describe.skipIf(!hasDist)("package.json sideEffects (built dist)", () => {
     expect(kept.some((file) => file.startsWith("dist/"))).toBe(true);
     expect(kept.filter((file) => file.includes("node_modules/zod/"))).toEqual([]);
   });
+
+  // The client used to import its error class from the module that builds the schemas, so using it pulled in all of zod.
+  it("a browser bundle of the root entry's API client carries no zod", async () => {
+    const result = await build({
+      stdin: { contents: 'import { CodmirClient } from "@codmir/sdk";\nnew CodmirClient({ apiKey: "k" });\n', resolveDir: root, loader: "js" },
+      absWorkingDir: root,
+      bundle: true,
+      write: false,
+      platform: "browser",
+      format: "esm",
+      minify: true,
+      metafile: true,
+      logLevel: "silent",
+    });
+    const [output] = Object.values(result.metafile.outputs);
+    const kept = Object.entries(output.inputs).filter(([, input]) => input.bytesInOutput > 0).map(([file]) => file);
+    expect(kept.some((file) => file.startsWith("dist/"))).toBe(true);
+    expect(kept.filter((file) => file.includes("node_modules/zod/"))).toEqual([]);
+  });
 });
 
 // The server tracing entries also run on Next.js Edge, Vercel Edge and Workers (with `nodejs_als` or `nodejs_compat`). There

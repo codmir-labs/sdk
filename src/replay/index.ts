@@ -710,6 +710,11 @@ export class ReplayRecorder {
     return this.mode === "idle" ? null : this.replayId;
   }
 
+  /** The id of the replay recording now when it uploads without an error (session mode, post-error window), else null. */
+  getUploadingReplayId(): string | null {
+    return (this.mode === "session" || this.mode === "post-error") && this.canUpload() ? this.replayId : null;
+  }
+
   /** Same as {@link getReplayId}. */
   getSessionId(): string | null {
     return this.getReplayId();
@@ -1592,6 +1597,7 @@ export function startReplay(options: StartReplayOptions = {}): string | null {
     getReplayId: () => recorder.getReplayId(),
     onError: (errorId) => recorder.markError(errorId),
     onFeedback: () => recorder.markFeedback(),
+    getUploadingReplayId: () => recorder.getUploadingReplayId(),
   });
   return id;
 }
