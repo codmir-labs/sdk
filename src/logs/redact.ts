@@ -142,6 +142,17 @@ export function redactSecrets(text: string): string {
   return s;
 }
 
+/**
+ * Only the personal data of a text a person typed or read: an email address becomes `[email]` and a card number `[num]`,
+ * as in {@link redact}. Nothing else is touched (no ids, paths or IP addresses) and the text is not cut.
+ */
+export function redactPersonal(text: string): string {
+  let s = text;
+  if (s.includes("@")) s = s.replace(EMAIL, "[email]");
+  if (/\d{4}/.test(s)) s = s.replace(CARD, "[num]");
+  return s;
+}
+
 function pass(text: string, extra?: readonly RegExp[]): string {
   let s = text;
   if (extra) for (const re of extra) s = s.replace(re, "[redacted]");

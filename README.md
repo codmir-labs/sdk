@@ -606,7 +606,7 @@ init({
   trackNavigation: true, // default true: navigation breadcrumbs for pushState, replaceState and popstate
   trackConsole: ['error', 'warn'], // default ['error', 'warn']: console breadcrumbs; true is the default, false is off
   trackInputs: false, // default false: ui.input breadcrumbs, never the value
-  captureConsoleErrors: false, // default false: console.error sent as an error-level message
+  captureConsoleErrors: false, // default false: console.error(err) sent as an error event, any other call as an error-level message
   tracesSampleRate: 0.2, // above 0 turns on pageload and navigation transactions
 });
 
@@ -618,7 +618,7 @@ addBreadcrumb({ category: 'checkout', message: 'coupon applied' });
 | --- | --- |
 | Uncaught errors | `window` `error` events, captured with the file, line and column (`captureGlobalErrors`, default on) |
 | Unhandled rejections | `unhandledrejection` events (`captureUnhandledRejections`, default on) |
-| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
+| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed and an email address or a card number replaced by `[email]` or `[num]`. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
 | Request breadcrumbs | `fetch` and XHR: method, origin and path, status and duration; never the query string. The message names the path and the outcome: `GET /api/cart 500`, or `GET /api/cart failed` when no answer came back |
 | Navigation breadcrumbs | The first page (`/checkout`), then `pushState /checkout`, `replaceState /cart` and `popstate /`: the message names the page after the move, never its query; a fragment stays only when it is a route (`#/settings`, `#!/users/42`), see below |
 | Console breadcrumbs | `console.error` and `console.warn` by default (`trackConsole`; add `'info'`, `'log'` or `'debug'`): the arguments joined, secrets masked, cut to 200 characters. A message identical to the newest breadcrumb adds no new one and raises its `data.count` |
@@ -1948,7 +1948,8 @@ init({
 - **`beforeBreadcrumb(crumb, hint?)`** sees every breadcrumb before it is kept, automatic (clicks, requests, navigation, console) or added by `addBreadcrumb(crumb, hint)`. Return it, changed if you like, or `null` (or no return value) to drop it. It gets a copy. As with `beforeSend`, a throw, or a result that is not a breadcrumb object (a Promise, say), drops the breadcrumb and never reaches your app; `debug: true` logs it. `onDropped` is about events and does not hear about breadcrumbs.
 
 > [!WARNING]
-> Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, and a
+> Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, with an
+> email address or a card number replaced by `[email]` or `[num]`, and a
 > value under a harmless key in your `context` is sent as you wrote it, apart from what looks like a secret. Strip what
 > you must not send in `beforeSend`.
 >
@@ -2079,7 +2080,7 @@ Each framework's `init()` takes the core options plus its own:
 | --- | --- | --- |
 | `captureGlobalErrors` | `true` | Capture `window` `error` events |
 | `captureUnhandledRejections` | `true` | Capture `unhandledrejection` events |
-| `captureConsoleErrors` | `false` | Send each `console.error` as an error-level message |
+| `captureConsoleErrors` | `false` | Send each `console.error`: a call with an Error argument as an error event (sampled by `sampleRate`), any other call as an error-level message (sampled by `messageSampleRate`) |
 | `trackClicks` | `true` | `ui.click` breadcrumbs |
 | `trackInputs` | `false` | `ui.input` breadcrumbs: element and type, never the value |
 | `trackRequests` | `true` | `fetch` and XHR breadcrumbs, `http.client` spans and `traceparent` |
@@ -2573,7 +2574,11 @@ is tree-shaken, then compressed with gzip level 9. Importing less can only make 
 | `@codmir/sdk/logs/node` | 19.6 kB | 8.6 kB, with the line parsers and the redaction they use |
 | `@codmir/sdk/logs/parse` | 12.2 kB | 5.4 kB |
 | `@codmir/sdk/feedback` | 7.7 kB | 3.2 kB, with the URL helpers it shares with tracing and the SDK version |
+| `@codmir/sdk` | 135.2 kB, 59.5 kB of it zod | 39.8 kB |
 | `codmir-logs` (the command, a Node program, not a page's bundle) | 46.6 kB | 19.5 kB |
+
+The root's number holds zod only because it exports the two schemas, `CreateTicketSchema` and `CreateAgentTaskSchema`; an app
+that imports `CodmirClient` alone gets 5.4 kB minified (1.8 kB gzip), with no zod.
 
 rrweb is a separate chunk that loads only when `startReplay()` decides to record. The log monitor loads the error client
 only when `cloud` is on.
