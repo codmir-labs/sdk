@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { close, captureException, flush, init } from "../index";
 import { installBrowserBreadcrumbs } from "../browser-breadcrumbs";
 import { setClickPrivacy } from "../click-privacy";
+import { redactSecrets } from "../../logs/redact";
 import { ReplayRecorder } from "../../replay";
 import type { ReplayPrivacyConfig } from "../../replay/privacy";
 import type { Stop } from "../lifecycle";
@@ -133,10 +134,32 @@ describe("the text that is sent", () => {
     expect(rawBodies.join("")).not.toContain("abc123def456ghi");
   });
 
-  // Pins the documented policy of the event scrubber (emails and numbers are not secrets): only a privacy marker keeps them off.
-  it("keeps an email address or a card number, which are not secrets, unless the element is marked private", async () => {
-    expect((await click("<button>john@example.com</button>")).message).toBe('button "john@example.com"');
-    expect((await click("<button>Pay 4111 1111 1111 1111</button>")).message).toBe('button "Pay 4111 1111 1111 1111"');
+  it("replaces an email address with [email]", async () => {
+    expect((await click("<button>john@example.com</button>")).message).toBe('button "[email]"');
+    const link = (await click('<a href="mailto:x">Write to jane.doe@example.org now</a>')).message;
+    expect(link).toBe('a "Write to [email] now"');
+  });
+
+  it("replaces a card number with [num], spaced, dashed or bare", async () => {
+    expect((await click("<button>Pay 4111 1111 1111 1111</button>")).message).toBe('button "Pay [num]"');
+    expect((await click("<button>Pay 4111-1111-1111-1111</button>")).message).toBe('button "Pay [num]"');
+    expect((await click("<button>Pay 4111111111111111</button>")).message).toBe('button "Pay [num]"');
+  });
+
+  it("redacts before it cuts, so an address across the 50th character leaks no part", async () => {
+    const message = (await click(`<button>${"x ".repeat(23)}me.longname@example-domain.com</button>`)).message;
+    expect(message).not.toContain("@");
+    expect(message).not.toContain("example");
+    expect(message).not.toContain("longname");
+    const card = (await click(`<button>${"x ".repeat(23)}4111 1111 1111 1111</button>`)).message;
+    expect(card).not.toMatch(/4111|1111/);
+  });
+
+  it("keeps ordinary text and short numbers, and a private element still sends no text", async () => {
+    expect((await click("<button>Save</button>")).message).toBe('button "Save"');
+    expect((await click("<button>Order 1234</button>")).message).toBe('button "Order 1234"');
+    expect((await click("<button data-private>john@example.com</button>")).message).toBe("button");
+    expect(redactSecrets("john@example.com")).toBe("john@example.com");
   });
 });
 

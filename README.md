@@ -613,7 +613,7 @@ addBreadcrumb({ category: 'checkout', message: 'coupon applied' });
 | --- | --- |
 | Uncaught errors | `window` `error` events, captured with the file, line and column (`captureGlobalErrors`, default on) |
 | Unhandled rejections | `unhandledrejection` events (`captureUnhandledRejections`, default on) |
-| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
+| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed and an email address or a card number replaced by `[email]` or `[num]`. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
 | Request breadcrumbs | `fetch` and XHR: method, origin and path, status and duration; never the query string. The message names the path and the outcome: `GET /api/cart 500`, or `GET /api/cart failed` when no answer came back |
 | Navigation breadcrumbs | The first page (`/checkout`), then `pushState /checkout`, `replaceState /cart` and `popstate /`: the message names the page after the move, never its query; a fragment stays only when it is a route (`#/settings`, `#!/users/42`), see below |
 | Console breadcrumbs | `console.error` and `console.warn` by default (`trackConsole`; add `'info'`, `'log'` or `'debug'`): the arguments joined, secrets masked, cut to 200 characters. A message identical to the newest breadcrumb adds no new one and raises its `data.count` |
@@ -1941,7 +1941,8 @@ init({
 - **`beforeBreadcrumb(crumb, hint?)`** sees every breadcrumb before it is kept, automatic (clicks, requests, navigation, console) or added by `addBreadcrumb(crumb, hint)`. Return it, changed if you like, or `null` (or no return value) to drop it. It gets a copy. As with `beforeSend`, a throw, or a result that is not a breadcrumb object (a Promise, say), drops the breadcrumb and never reaches your app; `debug: true` logs it. `onDropped` is about events and does not hear about breadcrumbs.
 
 > [!WARNING]
-> Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, and a
+> Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, with an
+> email address or a card number replaced by `[email]` or `[num]`, and a
 > value under a harmless key in your `context` is sent as you wrote it, apart from what looks like a secret. Strip what
 > you must not send in `beforeSend`.
 >
