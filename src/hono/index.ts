@@ -16,6 +16,7 @@
 
 import type { MiddlewareHandler } from "hono";
 import { flushInBackground } from "../overseer/flush-in-background";
+import { matchedRoutePath } from "./route";
 import { pathOf, traceServerRequest } from "../tracing/server";
 
 /**
@@ -44,10 +45,9 @@ export function codmirTracing(): MiddlewareHandler {
         return c.res;
       },
       () => {
-        // The last matched route is the handler; an earlier one is a middleware pattern like "/*".
-        const matched = c.req.matchedRoutes;
-        const handler = matched.length > 0 ? matched[matched.length - 1].path : undefined;
-        return handler && handler !== "/*" ? handler : undefined;
+        // Only the catch-all middleware pattern "/*" is no route: a wildcard handler ("/assets/*") names its requests.
+        const pattern = matchedRoutePath(c.req);
+        return pattern && pattern !== "/*" ? pattern : undefined;
       },
     );
     // A streamed body is timed through the response traceServerRequest hands back: answer with that one.

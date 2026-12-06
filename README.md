@@ -220,7 +220,7 @@ An object is a capture context only when every own key is one of `tags`, `extra`
 objects; `level` one of the five levels; `fingerprint` a non-empty string or an array of strings; `contexts` an object of objects.
 Any other object, such as `{ orderId: 7, level: 'warning' }` or `{ level: 'loud' }`, is `extra` as a whole, so it is not read as
 something else. A `level` here wins over the one an integration sets. The Express and Next.js integrations send the
-route pattern as the tag `route`. Issues can be filtered by tags; `extra` is kept with the issue, within size limits; of
+route pattern as the tag `route`. Issues can be filtered by tags; `extra` is kept with the issue; when an event is too large for a request, a message or exception value over 8,000 characters is clipped first, then the oldest breadcrumbs are dropped when that alone makes it fit; otherwise each string in `extra` and in your own `contexts` is clipped to 2,000 characters and each array to 100 items with every breadcrumb kept, and only then are the oldest breadcrumbs dropped, as far as still needed, each cut ending in a note such as `…[clipped 291904 chars]`, and only an event that still does not fit is dropped as `too_large`; of
 `contexts` the platform keeps only `browser`, `os`, `runtime`, `device` and `trace`, so your app's own data belongs in `extra` or in tags.
 Secret-looking values in `extra`, `contexts`, tags and the message are masked before an event is sent.
 
@@ -589,7 +589,7 @@ x-overseer-key: osk_example
    both, and `beforeSend` sees the result in `event.fingerprint` and can replace it. The culprit is for display and is
    unchanged: the frame the fingerprint uses, printed `file:line`.
 7. **Delivery.** A 2xx ends it. A network error, a 5xx, 408 or 429 puts the batch back and retries after 1 s, 2 s,
-   4 s ... up to 60 s, honouring `Retry-After`. Any other 4xx drops the batch, because sending it again cannot help.
+   4 s ... up to 60 s. `Retry-After` is honoured as a number of seconds or as an HTTP date, up to one hour, and while that wait runs `flush()` and a page hide send nothing to the server. Any other 4xx drops the batch, because sending it again cannot help.
 
 ## Framework guides
 
@@ -1528,8 +1528,9 @@ when `upload.debug` is on), and the rest of its list still applies.
   server still refuses with `413` is not retried: it is cut in two and each half is sent (the first under its own
   segment number, the second under the next free one of that replay, with the error ids), down to one event, which is
   dropped.
-- If the server answers that it stored nothing (`202` with `stored: false`), the recorder stops uploading for the
-  rest of the session.
+- If the server answers that it stored nothing (`202` with `stored: false`), or refuses the key or the address of
+  a segment upload (`401`, `403` or `404`: a revoked or forbidden key, or a server whose replay is switched off), the
+  recorder stops uploading and recording for the rest of the session. Other statuses drop or retry one segment as before.
 - `createReplayRecorder(config)` gives you a `ReplayRecorder` without the client wiring: with no `upload` target it
   only calls your `onSegment` handler.
 
@@ -1976,7 +1977,7 @@ With `selfHealing: { enabled: true }` and a DSN, the browser client fetches a pa
 with `manifestSecret` (else the client key) and applies its patches only when the signature matches. A patch can
 replace text, inject CSS, set attributes, replace HTML or inject a script; a script is loaded only from the DSN's own
 origin. Patches are re-applied when the DOM changes, and a patch that throws is reported with `captureException`.
-Leave it off unless you serve that manifest.
+Leave it off unless you serve that manifest. With `enabled: false` the client never fetches it.
 
 </details>
 
@@ -1997,7 +1998,7 @@ Leave it off unless you serve that manifest.
 | `release` | the first set of `CODMIR_RELEASE`, `VERCEL_GIT_COMMIT_SHA`, `RAILWAY_GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `SOURCE_VERSION`, `CF_PAGES_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`, else `'unknown'` | Your release version (request field cut to 64 characters) |
 | `dist` | none | The distribution of the release, such as a build number. Bundled apps (React Native, for one) use it to tell builds apart and to match source maps. Sent on error and message events as `dist` beside `release`, not on transactions; cut to 64 characters |
 | `service` | none | Service name on each request (cut to 64 characters) |
-| `enabled` | `true` | `false` makes every capture a no-op that returns `''` |
+| `enabled` | `true` | `false` makes every capture a no-op that returns `''`, and `init` starts no patch runtime and adds no page listener |
 | `debug` | `false` | Logs `[Overseer]` lines: init, failed sends, retries, events the server dropped |
 | `sampleRate` | `1` | Share of errors kept (0 to 1), and of messages too unless `messageSampleRate` is set. A value that is not a number from 0 to 1 (`NaN` from an unset environment variable read with `Number`, a string, `1.5`) is not used: the client warns once at init and uses the default. This holds for `messageSampleRate`, `tracesSampleRate`, `replaysSessionSampleRate` and `replaysOnErrorSampleRate` too |
 | `messageSampleRate` | none | Share of message events kept (0 to 1). When set it replaces `sampleRate` for messages; errors keep `sampleRate` |
@@ -2013,7 +2014,7 @@ Leave it off unless you serve that manifest.
 | `denyUrls` / `allowUrls` | `[]` | Drop an error thrown in a script whose URL matches `denyUrls`, or matches none of `allowUrls` (no URL: kept) |
 | `maxBreadcrumbs` | `20` | Breadcrumbs an event keeps, 0 to 100 (clamped; a non-number is ignored) |
 | `beforeBreadcrumb` | keeps every breadcrumb | `(crumb, hint?) => crumb \| null`, for every breadcrumb before it is kept; `null`, no return value, a throw or a non-breadcrumb result drops it |
-| `onDropped` | none | `({ events, status, reason, eventIds }) => void`, called when the server did not take events: a batch it refused, or ones it dropped behind a 200, or ones the client gave up on (`status` 0: the queue was full, the client was closed before the last try went through, or `rateLimit` held the event back). `status` 0 comes with a `reason`: `queue_full`, `closed`, `too_large`, `before_send`, `filtered` (`ignoreErrors`, `denyUrls` or `allowUrls` matched), `rate_limited`, `unserializable` (an event whose `toJSON` or getter throws), `expired` (still unsent after 24 hours) `not_configured` (the client has no `clientKey` and no `dsn`, so no event can leave; the client warns once at init) or `invalid_dsn` (the `dsn` is not an `http:` or `https:` URL, so nothing is sent; the client warns once at init); a batch the server answers with a 5xx is resent as it was; in an outage nothing is dropped, however long it lasts, and the delay between tries grows to a minute. Only when the server keeps refusing a batch while it takes other requests (5 answers of 5xx, and a 2xx to something else since the one before) is the batch split in half, and a single event is dropped with that `status` and the reason `retry_exhausted`; network errors, timeouts, 408 and 429 are retried with no limit on tries; the server's own reasons (such as `payment_required`) come with its status. `eventIds` are the ids `captureEvent` returned for them |
+| `onDropped` | none | `({ events, status, reason, eventIds }) => void`, called when the server did not take events: a batch it refused, or ones it dropped behind a 200, or ones the client gave up on (`status` 0: the queue was full, the client was closed before the last try went through, or `rateLimit` held the event back). `status` 0 comes with a `reason`: `queue_full`, `closed`, `too_large`, `before_send`, `filtered` (`ignoreErrors`, `denyUrls` or `allowUrls` matched), `rate_limited`, `unserializable` (an event whose `toJSON` or getter throws), `expired` (still unsent after 24 hours) `not_configured` (the client has no `clientKey` and no `dsn`, so no event can leave; the client warns once at init) or `invalid_dsn` (the `dsn` is not an `http:` or `https:` URL, so nothing is sent; the client warns once at init); a batch the server answers with a 5xx is resent as it was; in an outage nothing is dropped, however long it lasts, and the delay between tries grows to a minute (a `Retry-After` of the server is waited out, up to an hour, and nothing is sent to it meanwhile, by `flush()` or by a page hide); a send at page hide reports the same answers; when `close()` makes its last send and it fails, or the server's wait is still running, every event still queued is reported as `closed`. Only when the server keeps refusing a batch while it takes other requests (5 answers of 5xx, and a 2xx to something else since the one before) is the batch split in half, and a single event is dropped with that `status` and the reason `retry_exhausted`; network errors, timeouts, 408 and 429 are retried with no limit on tries; the server's own reasons (such as `payment_required`) come with its status. `eventIds` are the ids `captureEvent` returned for them |
 | `rateLimit` | `{ perGroupPerMinute: 10, perMinute: 100 }` | Caps `error` and `message` events per rolling minute: so many of one group (the event's own `fingerprint`, else the default one) and so many in all. The rest are not sent; `onDropped` hears them as `rate_limited` (`status` 0), in one call a second at most, and on `close()`. It runs after `beforeSend`, so an event the app dropped never counts. Transactions are never capped. `false` turns it off |
 | `sendDefaultPii` | `false` | Off: an event carries only the user's `id` and `username` (the `email` when there is no `id`), and Express adds no `clientIp`. On: every key of the user is sent, `email` and `ip_address` included, except a key that names a secret, and Express adds `clientIp`. Applied before `beforeSend` |
 | `initialUser` | none | The user from the first event on |
@@ -2176,9 +2177,9 @@ Each framework's `init()` takes the core options plus its own:
 | Repeats | 10 per group and 100 in all per minute; the rest are not sent | `rateLimit` |
 | Events per request | 100 | `MAX_BATCH_EVENTS` |
 | Queue | 1,000 errors and messages plus 200 transactions, about 5 MB in all; over a cap the oldest of that type are dropped, over the bytes the oldest transactions first | `MAX_QUEUE_SIZE`, `MAX_QUEUED_TRANSACTIONS`, `MAX_QUEUE_BYTES` |
-| Retry | Network error, 5xx, 408 and 429; 1 s doubling to 60 s, or `Retry-After` when longer | `retryDelayMs()`, `isRetryableStatus()` |
+| Retry | Network error, 5xx, 408 and 429; 1 s doubling to 60 s, or `Retry-After` (seconds or an HTTP date, up to 1 h) when longer | `retryDelayMs()`, `isRetryableStatus()` |
 | Not retried | Any other 4xx | `isRetryableStatus()` |
-| Page hide | `pagehide` or `visibilitychange` to hidden sends the queue with `keepalive`, within one 60,000-byte budget shared with the replay; a batch that does not fit stays queued | `flushOnHide()` |
+| Page hide | `pagehide` or `visibilitychange` to hidden sends the queue with `keepalive`, within one 60,000-byte budget shared with the replay; a batch that does not fit stays queued, and an event over the limit alone loses its oldest breadcrumbs, or is reported `too_large` | `flushOnHide()` |
 | Breadcrumbs | The last 20 (the server keeps an error's last 20) | `addBreadcrumb()` |
 | Repeated breadcrumb | One identical to the newest (same category, level and message) raises its `data.count` instead of adding another | `addRepeatedBreadcrumb()` |
 | Spans per transaction | 1,000 | `MAX_SPANS_PER_TRANSACTION` |
@@ -2474,19 +2475,19 @@ const ticket = await client.createTicket({
   title: 'Fix login bug',
   type: 'bug',
   priority: 'high',
-  projectId: 'project-123',
+  projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 
 // AI chat
 const response = await client.chat('How is auth implemented?', {
-  projectId: 'project-123',
+  projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 
 // Agent tasks
 const task = await client.createAgentTask({
   type: 'code_review',
   prompt: 'Review this PR for security issues',
-  projectId: 'project-123',
+  projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 ```
 
@@ -2547,12 +2548,12 @@ import type { ReplayRecorderConfig, ReplayPrivacyConfig } from '@codmir/sdk/repl
 import type { Span, TransactionEvent } from '@codmir/sdk/tracing';
 ```
 
-Zod schemas validate API input before you send it:
+Zod schemas validate API input before you send it. A `projectId` or `assigneeId` is the platform's own id (a cuid such as `cjld2cjxh0000qzrmn831i7rn`), not a UUID; any non-empty string passes:
 
 ```ts
 import { CreateTicketSchema } from '@codmir/sdk/types';
 
-const input = CreateTicketSchema.parse({ title: 'Fix login bug', projectId: crypto.randomUUID(), type: 'bug' });
+const input = CreateTicketSchema.parse({ title: 'Fix login bug', projectId: 'cjld2cjxh0000qzrmn831i7rn', type: 'bug' });
 ```
 
 The AI-monitoring and agent types the root used to export (`AIMonitorConfig`, `AIUsageSummary`, `AgentSession`,
@@ -2809,7 +2810,7 @@ A push or a merge to `main` runs the CI checks and never releases. A maintainer 
 Actions, run the **CI** workflow on `main` (**Run workflow**, or `gh workflow run ci.yml --ref main`). Once the build
 matrix passes, the release job runs semantic-release. It takes the next version from the conventional commits since
 the last `v*` tag, updates `CHANGELOG.md` and `package.json`, tags the release, publishes it to npm and creates a
-GitHub release. Releases go through that workflow and nothing else: no script of this repository publishes to npm.
+GitHub release. Releases go through that workflow and nothing else: no script of this repository publishes to npm. The package sets `publishConfig.provenance`, so the release carries a provenance attestation; a publish run outside GitHub Actions needs `--provenance=false`.
 
 The release refuses any version that is not above the npm `latest` of `@codmir/sdk`, prereleases included. The check
 is [`.github/release/no-downgrade.cjs`](.github/release/no-downgrade.cjs), a semantic-release plugin listed in the
