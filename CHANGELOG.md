@@ -139,6 +139,7 @@
 * **overseer:** a client with `enabled: false` no longer fetches the self-healing patch manifest or applies remote patches, and adds no `pagehide` or `visibilitychange` listener: `init` starts nothing for it, and `close()` still works.
 * **package:** `./package.json` is exported, so `require.resolve("@codmir/sdk/package.json")` and `import pkg from "@codmir/sdk/package.json"` work and an app or a bundler can read the SDK version at runtime. They threw `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 
+* **hono:** `codmirTracing` and `honoLogs` still name the route when Hono's `c.req.matchedRoutes` getter throws or is missing: they read `c.req.routePath` next and fall back to the URL path after that, and a throwing getter no longer loses the `honoLogs` request record. `hono/route` is not imported, because it exists only from Hono 4.8 and the peer range starts at 4.0.
 ## [1.0.2](https://github.com/codmir-labs/sdk/compare/v1.0.1...v1.0.2) (2026-05-10)
 
 
