@@ -243,6 +243,15 @@ describe("expressLogs", () => {
     expect(JSON.stringify(seen)).not.toMatch(/token|a@b\.co|\?/);
   });
 
+  it("masks a one-time-link code in the path of a request no route matched", () => {
+    const { seen, monitor } = spy();
+    const { req, res } = fake({ originalUrl: "/invite/X7K2P9?x=1" });
+    expressLogs(monitor)(req, res as never, () => undefined);
+    res.emit("finish");
+    expect(seen[0].path).toBe("/invite/[token]");
+    expect(JSON.stringify(seen)).not.toContain("X7K2P9");
+  });
+
   it("uses the matched route when Express has one", () => {
     const { seen, monitor } = spy();
     const { req, res } = fake({ route: { path: "/users/:id" }, baseUrl: "/api" });
@@ -296,6 +305,15 @@ describe("honoLogs", () => {
     ]);
     expect(seen[0].userAgent).toContain("Mozilla");
     expect(JSON.stringify(seen)).not.toMatch(/token|secret|a@b\.co|\?/);
+  });
+
+  it("masks a one-time-link code in the path of a request no route matched", async () => {
+    const seen: RequestRecord[] = [];
+    const app = new Hono();
+    app.use(honoLogs({ request: (r) => void seen.push(r) }));
+    expect((await app.request("/invite/X7K2P9?x=1")).status).toBe(404);
+    expect(seen[0].path).toBe("/invite/[token]");
+    expect(JSON.stringify(seen)).not.toContain("X7K2P9");
   });
 
   it("records a 500 when the error is not handled", async () => {

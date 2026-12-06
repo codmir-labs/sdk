@@ -16,6 +16,7 @@ import { appendFileSync, chmodSync, closeSync, constants, existsSync, fstatSync,
 import { dirname } from "node:path";
 import { format } from "node:util";
 import { matchedRoutePath } from "../hono/route";
+import { maskPathSecrets } from "../overseer/url-scrub";
 import { objectText } from "./redact";
 import type { LogBatch, LogMonitor, LogState, LogStore } from "./types";
 
@@ -181,9 +182,10 @@ export function fileStore(path: string): LogStore {
   };
 }
 
+/** The path without its query or fragment, its secret-shaped segments masked the way every URL path is. */
 const pathOnly = (url: string): string => {
   const cut = url.search(/[?#]/);
-  return cut >= 0 ? url.slice(0, cut) : url;
+  return maskPathSecrets(cut >= 0 ? url.slice(0, cut) : url);
 };
 
 interface ExpressReq {
