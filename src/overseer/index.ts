@@ -62,6 +62,7 @@ import {
   MAX_SERVER_ERROR_ATTEMPTS,
   MAX_EVENT_AGE_MS,
   sdkFingerprint,
+  resolveFingerprint,
   utf8Bytes,
   withoutOldestBreadcrumbs,
   wireEventBytes,
@@ -178,9 +179,10 @@ export interface OverseerConfig {
    * Hook to modify/filter events before sending. It gets copies of the event's `user`, breadcrumbs and `contexts`, so
    * editing them never reaches the app's own objects. `null` drops the event; a throw, or a result that is not an
    * event, drops it too and reports `before_send` to `onDropped`. A hook that returns a Promise is awaited, and
-   * `flush()` waits for it.
+   * `flush()` waits for it. The second argument, `hint`, holds the value `captureException` was given and the default
+   * group key; `event.fingerprint` stays unset unless something set it, and a `"{{ default }}"` element in it stands for that key.
    */
-  beforeSend?: (event: OverseerEvent) => OverseerEvent | null | PromiseLike<OverseerEvent | null>;
+  beforeSend?: (event: OverseerEvent, hint: BeforeSendHint) => OverseerEvent | null | PromiseLike<OverseerEvent | null>;
   /**
    * Hook to rename, edit or drop a transaction before it is queued. `beforeSend` never sees transactions; this is their
    * hook. It gets a copy of the whole transaction (name, tags, measurements and each span with its `data`), with
@@ -274,6 +276,14 @@ export interface OverseerConfig {
    * `close()` removes the hooks. Default `false` here, `true` in `@codmir/sdk/express`.
    */
   captureProcessErrors?: boolean;
+}
+
+/** What `beforeSend` gets next to the event. */
+export interface BeforeSendHint {
+  /** The value passed to `captureException`, as thrown. Absent for messages and for events the SDK builds itself. */
+  originalException?: unknown;
+  /** The group key the SDK sends when the event names none, so a hook can extend it: `["{{ default }}", tenant]`. */
+  defaultFingerprint?: string[];
 }
 
 export interface OverseerEvent {
@@ -582,6 +592,7 @@ class OverseerClient {
   private replayHook: ReplayHook | null = null;
   private user: UserContext | null = null;
   private tags: Record<string, string> = {};
+  private fingerprint: string[] | undefined;
   private extras: Record<string, unknown> = {};
   private breadcrumbs: Breadcrumb[] = [];
   private eventQueue: QueuedEvent[] = [];
@@ -728,6 +739,9 @@ class OverseerClient {
       });
     }
 
+    // A disabled client captures nothing, so it adds no page listener and fetches and applies no patch.
+    if (!this.config.enabled) return;
+
     this.unregisterHideFlush?.();
     this.unregisterHideFlush = onHideFlush(() => this.flushOnHide());
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -809,7 +823,7 @@ class OverseerClient {
       ...(this.config.dist ? { dist: this.config.dist } : {}),
       sdk: { ...SDK_INFO },
       ...this.requestOf(),
-      ...(fields?.fingerprint ? fingerprintOf(fields.fingerprint) : {}),
+      ...this.fingerprintOf(fields?.fingerprint),
       contexts: {
         ...envContexts(),
         ...traceContext(),
@@ -820,7 +834,7 @@ class OverseerClient {
     };
 
     this.linkReplay(event);
-    this.sendEvent(event, true);
+    this.sendEvent(event, true, { originalException: error });
     return eventId;
   }
 
@@ -982,6 +996,21 @@ class OverseerClient {
     }
     const own = scope?.user;
     return own === undefined ? this.user : own;
+  }
+
+  /** Inside a request the key is the request's own; `null` (or an empty list) clears the key set at that level. */
+  setFingerprint(fingerprint: string[] | null): void {
+    const list = fingerprint ? fingerprintOf(fingerprint).fingerprint : undefined;
+    const scope = scopeForWrite();
+    if (scope) scope.fingerprint = list;
+    else this.fingerprint = list;
+  }
+
+  /** An error's key: the capture context's, else the request's, else the client's; nothing when none is set. A copy. */
+  private fingerprintOf(given: string | string[] | undefined): { fingerprint?: string[] } {
+    const own = given ? fingerprintOf(given).fingerprint : undefined;
+    const list = own ?? getRequestScope()?.fingerprint ?? this.fingerprint;
+    return list ? { fingerprint: [...list] } : {};
   }
 
   /** The tags an event gets: the process-wide ones overlaid with the request's own, which win key by key. A copy. */
@@ -1330,7 +1359,7 @@ class OverseerClient {
     return out;
   }
 
-  private sendEvent(raw: OverseerEvent, linkedToReplay = false): void {
+  private sendEvent(raw: OverseerEvent, linkedToReplay = false, hint: BeforeSendHint = {}): void {
     // Before the hook and before any fingerprint: the hook and the group see the user `sendDefaultPii` allows and the
     // scrubbed text.
     const scrubbed = scrubEvent(this.withWireUser(raw));
@@ -1338,7 +1367,7 @@ class OverseerClient {
     const event = debugMeta ? { ...scrubbed, debug_meta: debugMeta } : scrubbed;
     let result: ReturnType<NonNullable<OverseerConfig["beforeSend"]>>;
     try {
-      result = this.config.beforeSend(copyForHook(event));
+      result = this.config.beforeSend(copyForHook(event), this.hintFor(event, hint));
     } catch (err) {
       this.hookFailed(event, err);
       return;
@@ -1354,6 +1383,17 @@ class OverseerClient {
       return;
     }
     this.afterHook(event, result as OverseerEvent | null, linkedToReplay);
+  }
+
+  /** The hint for a hook: what the capture passed, and the default key (the one sent when the event names none) when it can be worked out. */
+  private hintFor(event: OverseerEvent, hint: BeforeSendHint): BeforeSendHint {
+    const out: BeforeSendHint = { ...hint };
+    try {
+      out.defaultFingerprint = sdkFingerprint(event as WireSourceEvent);
+    } catch {
+      // an event that cannot be fingerprinted has no default key to show
+    }
+    return out;
   }
 
   /** What the hook returned: `null` is the app dropping the event on purpose; anything else that is not an event is a failed hook. */
@@ -1377,7 +1417,7 @@ class OverseerClient {
     const since = now - RATE_WINDOW_MS;
     let group: string;
     try {
-      group = (event.fingerprint?.length ? event.fingerprint : sdkFingerprint(event as WireSourceEvent)).join("\u0000");
+      group = resolveFingerprint(event as WireSourceEvent).fingerprint.join("\u0000");
     } catch {
       // An event that cannot be fingerprinted is let through, not limited.
       return false;
@@ -2116,6 +2156,10 @@ export function setTag(key: string, value: string): void {
 
 export function setTags(tags: Record<string, string>): void {
   getClient()?.setTags(tags);
+}
+
+export function setFingerprint(fingerprint: string[] | null): void {
+  getClient()?.setFingerprint(fingerprint);
 }
 
 export function addBreadcrumb(breadcrumb: Breadcrumb, hint?: Record<string, unknown>): void {

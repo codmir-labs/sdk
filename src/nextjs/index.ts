@@ -23,6 +23,7 @@ import {
   setUser as coreSetUser,
   setTag as coreSetTag,
   setTags as coreSetTags,
+  setFingerprint as coreSetFingerprint,
   addBreadcrumb as coreAddBreadcrumb,
   flush as coreFlush,
   close as coreClose,
@@ -39,7 +40,7 @@ import { withHint, crash } from "../overseer/capture-hint";
 import { installPageErrors } from "../overseer/page-errors";
 import { installBrowserBreadcrumbs, type ConsoleMethod } from "../overseer/browser-breadcrumbs";
 import { scrubUrl } from "../overseer/url-scrub";
-import { getRequestScope, installRequestScopeStore, openScopeOnWrite, requestScopeFrom, withRequestScope, withOwnRequestScope, type RequestScope } from "../overseer/request-scope";
+import { getRequestScope, installRequestScopeStore, openScopeOnWrite, requestScopeFrom, thrownScopeOf, withRequestScope, withOwnRequestScope, type RequestScope } from "../overseer/request-scope";
 import { flushInBackground, isServerlessRuntime } from "../overseer/flush-in-background";
 
 // =============================================================================
@@ -111,6 +112,14 @@ function digestOf(error: unknown): string | undefined {
 function withDigest(scope: RequestScope, error: unknown): RequestScope {
   const digest = digestOf(error);
   return digest ? { ...scope, tags: { ...scope.tags, digest } } : scope;
+}
+/**
+ * `scope` with the user, tags and the rest a wrapped route set before it threw `error`, when it did; its own `url` and
+ * `method` stay. An error that never left a wrapped route, or a thrown primitive, gets `scope` as it is.
+ */
+function withThrownScope(scope: RequestScope, error: unknown): RequestScope {
+  const thrown = thrownScopeOf(error);
+  return thrown ? { ...thrown, url: scope.url, method: scope.method } : scope;
 }
 /**
  * On a server: a setter that runs inside a request the app did not wrap with `withCodmirTracing` (a route handler,
@@ -236,11 +245,21 @@ export function captureRequestError(
       error,
       withHint(routeContext(errorContext), crash("server")),
     );
-  if (request) return withRequestScope(withDigest(requestScopeFrom({ url: request.url, method: request.method }), error), capture);
+  if (request) {
+    const own = requestScopeFrom({
+      url: request.url,
+      method: request.method,
+      host: request.headers.get("host"),
+      protocol: request.headers.get("x-forwarded-proto"),
+      preferHost: true,
+    });
+    return withRequestScope(withDigest(withThrownScope(own, error), error), capture);
+  }
+  const thrown = thrownScopeOf(error);
   const digest = digestOf(error);
-  if (!digest) return capture();
-  const base = getRequestScope();
-  return withRequestScope({ url: base?.url ?? "", method: base?.method ?? "GET", ...base, tags: { ...base?.tags, digest } }, capture);
+  if (!digest && !thrown) return capture();
+  const base = thrown ?? getRequestScope();
+  return withRequestScope({ url: base?.url ?? "", method: base?.method ?? "GET", ...base, tags: { ...base?.tags, ...(digest ? { digest } : {}) } }, capture);
 }
 
 /** Sends what `captureRequestError` queued: awaited, or handed to Next's `waitUntil` when the request has one. */
@@ -270,7 +289,7 @@ export async function captureRouterError(
   };
   // Origin from Host and X-Forwarded-Proto, path without its query; no header is sent in the event's `request`.
   const scope = withDigest(
-    requestScopeFrom({ url: request.path, method: request.method, host: header("host"), protocol: header("x-forwarded-proto") }),
+    withThrownScope(requestScopeFrom({ url: request.path, method: request.method, host: header("host"), protocol: header("x-forwarded-proto") }), error),
     error,
   );
   withRequestScope(scope, () =>
@@ -382,6 +401,7 @@ export const captureMessage = coreCaptureMessage;
 export const setUser = coreSetUser;
 export const setTag = coreSetTag;
 export const setTags = coreSetTags;
+export const setFingerprint = coreSetFingerprint;
 export const addBreadcrumb = coreAddBreadcrumb;
 export const flush = coreFlush;
 

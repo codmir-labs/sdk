@@ -581,8 +581,13 @@ x-overseer-key: osk_example
    its legacy key (its line or message had changed since) starts one new issue. The platform's own copy of the
    fingerprint, for events that carry none (an older SDK's), stays the old rule.
 
-   Set `event.fingerprint` in `beforeSend` to group your own way: it wins, and then no `legacyFingerprint` is sent. The
-   culprit is for display and is unchanged: the frame the fingerprint uses, printed `file:line`.
+   Set `event.fingerprint` in `beforeSend` to group your own way: it wins, and then no `legacyFingerprint` is sent. An
+   element equal to `"{{ default }}"` stands for the key above, so `["{{ default }}", tenant]` keeps one group per
+   error and splits each by tenant; a key made of that element alone is the default key and still carries
+   `legacyFingerprint`. `setFingerprint(['billing'])` sets a key for the client, or for the request when it is called
+   inside one (`setFingerprint(null)` clears it); a `fingerprint` in `captureException`'s second argument wins over
+   both, and `beforeSend` sees the result in `event.fingerprint` and can replace it. The culprit is for display and is
+   unchanged: the frame the fingerprint uses, printed `file:line`.
 7. **Delivery.** A 2xx ends it. A network error, a 5xx, 408 or 429 puts the batch back and retries after 1 s, 2 s,
    4 s ... up to 60 s. `Retry-After` is honoured as a number of seconds or as an HTTP date, up to one hour, and while that wait runs `flush()` and a page hide send nothing to the server. Any other 4xx drops the batch, because sending it again cannot help.
 
@@ -681,7 +686,10 @@ route handler, and a request's user, tags and active span are seen by every copy
 module.exports = { serverExternalPackages: ['@codmir/sdk'] };
 ```
 
-Each server error carries `request.url` (origin from `Host` and `X-Forwarded-Proto`, path without its query),
+Each server error carries `request.url` (origin from `Host` and `X-Forwarded-Proto`, path without its query; `withCodmirTracing`,
+`withCodmirMiddleware` and `captureRequestError` take the origin the same way, because a self-hosted Next server gives a
+request the URL `http://localhost:PORT/...`. Without a usable `Host` the URL's own origin stays, and without
+`X-Forwarded-Proto` its own protocol),
 `request.method`, and the route as `routerKind`, `routePath`, `routeType` and `route`. No header is sent.
 
 A route handler, server action or server component you did not wrap has no request scope of its own, and on a Node.js
@@ -920,7 +928,7 @@ Which handlers run in a request scope that survives `await` without you doing an
 | Hono `codmirTracing()` | yes | yes |
 | Next.js `withCodmirTracing`, `withCodmirMiddleware` from `/nextjs/server` | yes | yes |
 | Remix `withCodmirTracing`, `withCodmirRequestHandler` from `/remix/server` | yes | yes |
-| Next.js `captureRequestError`, `captureRouterError` | only around the capture itself | no: there is no user of the request |
+| Next.js `captureRequestError`, `captureRouterError` | only around the capture itself | no, but an error thrown in a `withCodmirTracing` route arrives with the user and tags the route set (the same error object); any other error has no user of the request |
 | Next.js: a route handler, server action or server component you did not wrap, on a Node.js server | its own: `init` gives one to every `node:http` and `node:https` request | yes, for the whole request; a setter outside any request stays process-wide (see [Next.js](#nextjs)) |
 | A handler you did not wrap, or code that runs before Express's `requestHandler()`, anywhere else | none | `setUser`, `setTag`, `setTags` and `addBreadcrumb` there are process-wide, so two requests that overlap can see each other's user, tags and breadcrumbs: wrap the handler, or call them inside a wrapped one |
 
@@ -1257,7 +1265,7 @@ init({
 
 The context holds the root's `name` and `op`; `parentSampled`, the incoming `traceparent`'s flag (`undefined` when
 there is none); and `request` (`method` and `url`) when a server integration (Express,
-Next.js, Hono, Remix) starts the root. From Express, `request.url` is origin (from `Host` and `X-Forwarded-Proto`) plus path; from Next.js, Hono and Remix it is the request's own `url` as the runtime gives it, cut at the first `?` or `#`. Neither has a query string or fragment. Browser pageload and navigation roots give `name` and `op` only. Return a
+Next.js, Hono, Remix) starts the root. From Express, `request.url` is origin (from `Host` and `X-Forwarded-Proto`) plus path; from Next.js it is the same, origin from `Host` and `X-Forwarded-Proto` when the request has a usable `Host` and else its own `url`; from Hono and Remix it is the request's own `url` as the runtime gives it, cut at the first `?` or `#`. Neither has a query string or fragment. Browser pageload and navigation roots give `name` and `op` only. Return a
 probability from 0 to 1, or a boolean. NaN, a negative number or a non-number counts as 0, a number above 1 as 1. A
 sampler that throws counts as 0 for that root, is reported once with `debug` on, and never breaks the request. It is
 called once per trace root and never for a child span; the answer travels downstream in the `traceparent` sampled flag.
@@ -1872,7 +1880,7 @@ CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
   `request.url` drop the query string and every fragment but a route one: a fragment that starts with `#/` or `#!/` (a hash
   router such as `createHashHistory` or Vue's hash mode) is kept up to its first `?`, `=` or `&` (`#/access_token=abc` becomes `#/access_token`, so a router that rewrites an OAuth redirect leaks nothing), and any other fragment
   (`#access_token=…`, `#id_token=…`, `#section-2`) is dropped. A secret-shaped path segment is masked, in the path and in a route
-  fragment, with the words the log text uses. Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
+  fragment, with the words the log text uses. A path parameter after a semicolon is cut, as the query is (`/cart;jsessionid=…` is sent as `/cart`, `/a;v=1/b` as `/a/b`). Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
   digits are `[hex]`, a run of 25 or more of `A-Za-z0-9_-+=` with a digit, a lower and an upper case letter is `[secret]`, and the segment after
   a one-time-link word (`reset`, `reset-password`, `password-reset`, `invite`, `invites`, `invitation`, `invitations`, `token`, `tokens`,
   `verify`, `verify-email`, `confirm`, `activate`, `magic`, `magic-link`, `unsubscribe`, in any case) is `[token]` when it is a UUID, has a digit or is
@@ -1913,6 +1921,8 @@ init({
   },
 });
 ```
+
+`beforeSend(event, hint)` also gets a `hint`: `hint.originalException` is the value passed to `captureException` (absent for a message and for events the SDK builds itself), so `err.code` is in reach, and `hint.defaultFingerprint` is the group key the SDK sends when the event names none. `event.fingerprint` stays unset unless you or a capture context or `setFingerprint` set it. A hook that takes only `event` works as before. For example, `beforeSend(event, hint) { if ((hint.originalException as { code?: string })?.code === 'P2002') event.fingerprint = ['{{ default }}', 'unique-violation']; return event; }`.
 
 `beforeSend` gets copies of `user`, the breadcrumbs and `contexts`, so editing them never changes your own objects. If it throws, the event is dropped (never sent unscrubbed) and `onDropped` hears `before_send`. An async hook is awaited, and `flush()` and `close()` wait for it.
 
@@ -1966,7 +1976,7 @@ With `selfHealing: { enabled: true }` and a DSN, the browser client fetches a pa
 with `manifestSecret` (else the client key) and applies its patches only when the signature matches. A patch can
 replace text, inject CSS, set attributes, replace HTML or inject a script; a script is loaded only from the DSN's own
 origin. Patches are re-applied when the DOM changes, and a patch that throws is reported with `captureException`.
-Leave it off unless you serve that manifest.
+Leave it off unless you serve that manifest. With `enabled: false` the client never fetches it.
 
 </details>
 
@@ -1987,7 +1997,7 @@ Leave it off unless you serve that manifest.
 | `release` | the first set of `CODMIR_RELEASE`, `VERCEL_GIT_COMMIT_SHA`, `RAILWAY_GIT_COMMIT_SHA`, `RENDER_GIT_COMMIT`, `SOURCE_VERSION`, `CF_PAGES_COMMIT_SHA`, `COMMIT_REF`, `GITHUB_SHA`, else `'unknown'` | Your release version (request field cut to 64 characters) |
 | `dist` | none | The distribution of the release, such as a build number. Bundled apps (React Native, for one) use it to tell builds apart and to match source maps. Sent on error and message events as `dist` beside `release`, not on transactions; cut to 64 characters |
 | `service` | none | Service name on each request (cut to 64 characters) |
-| `enabled` | `true` | `false` makes every capture a no-op that returns `''` |
+| `enabled` | `true` | `false` makes every capture a no-op that returns `''`, and `init` starts no patch runtime and adds no page listener |
 | `debug` | `false` | Logs `[Overseer]` lines: init, failed sends, retries, events the server dropped |
 | `sampleRate` | `1` | Share of errors kept (0 to 1), and of messages too unless `messageSampleRate` is set. A value that is not a number from 0 to 1 (`NaN` from an unset environment variable read with `Number`, a string, `1.5`) is not used: the client warns once at init and uses the default. This holds for `messageSampleRate`, `tracesSampleRate`, `replaysSessionSampleRate` and `replaysOnErrorSampleRate` too |
 | `messageSampleRate` | none | Share of message events kept (0 to 1). When set it replaces `sampleRate` for messages; errors keep `sampleRate` |
@@ -1996,7 +2006,7 @@ Leave it off unless you serve that manifest.
 | `tracePropagationTargets` | `[]` | URLs, besides same-origin ones, that get a `traceparent` header |
 | `replaysSessionSampleRate` | `0` | Read by `startReplay()` |
 | `replaysOnErrorSampleRate` | `1` | Read by `startReplay()` |
-| `beforeSend` | keeps every event | `(event) => event \| null`, for errors and messages; `null` drops the event |
+| `beforeSend` | keeps every event | `(event, hint) => event \| null`, for errors and messages; `null` drops the event. `hint` is `{ originalException?, defaultFingerprint? }` |
 | `beforeSendTransaction` | keeps every transaction | `(transaction) => transaction \| null`; `null` drops it. See [Tracing](#tracing) |
 | `ignoreErrors` | `[]` | Strings (substrings) and RegExps; an error or message that matches is not sent. See [Filtering noise](#filtering-noise) |
 | `defaultIgnoreErrors` | `true` | The built-in entries: the cross-origin `Script error.` and `ResizeObserver loop…`. `false` turns them off |
@@ -2671,7 +2681,7 @@ so one bug stays one issue across deploys, browsers and user input; two throw si
 routes, stay two. Too much in one issue: the frames are in your own code, so look at what the first three in-app frames
 share, and set `event.fingerprint` in `beforeSend` to split it. Too many issues: a frameless error groups by its message,
 so give it a stack or set `event.fingerprint`; a file whose name differs by more than a
-content hash or a path prefix is a different file; a minified build whose function names are mangled keys on the file and the message, so keep the names (esbuild `keepNames`, terser `keep_fnames` and `keep_classnames`). `event.fingerprint` set in `beforeSend` wins over the computed one.
+content hash or a path prefix is a different file; a minified build whose function names are mangled keys on the file and the message, so keep the names (esbuild `keepNames`, terser `keep_fnames` and `keep_classnames`). `event.fingerprint` set in `beforeSend` wins over the computed one. Put `"{{ default }}"` in it to extend the computed key instead of replacing it.
 
 </details>
 
