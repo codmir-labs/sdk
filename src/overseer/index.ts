@@ -493,6 +493,12 @@ export interface ReplayHook {
    * on-error mode it uploads the buffer first, as an error would.
    */
   onFeedback(): string | null;
+  /**
+   * The id of the replay now recording only when it uploads on its own (session mode, or the window after an error), else
+   * null; in on-error mode the buffer goes up only when an error marks it, so a message must not name it. Messages link
+   * with this; a hook without it leaves messages unlinked.
+   */
+  getUploadingReplayId?(): string | null;
 }
 
 /** What `@codmir/sdk/feedback` reads from the client. Not part of the stable API. */
@@ -836,8 +842,10 @@ class OverseerClient {
       release: this.config.release,
       ...(this.config.dist ? { dist: this.config.dist } : {}),
       sdk: { ...SDK_INFO },
+      ...this.requestOf(),
     };
 
+    this.linkUploadingReplay(event);
     this.sendEvent(event);
     return eventId;
   }
@@ -913,6 +921,21 @@ class OverseerClient {
 
   getReplaySampleRates(): { session: number; onError: number } {
     return { session: this.config.replaysSessionSampleRate, onError: this.config.replaysOnErrorSampleRate };
+  }
+
+  /** A message names a replay only when one uploads without an error marking it (never an on-error buffer). */
+  private linkUploadingReplay(event: OverseerEvent): void {
+    const hook = this.replayHook;
+    if (!hook || typeof hook.getUploadingReplayId !== "function") return;
+    try {
+      const replayId = hook.getUploadingReplayId();
+      if (replayId) {
+        event.tags = { ...event.tags, replay_id: replayId };
+        event.contexts = { ...event.contexts, replay: { replay_id: replayId } };
+      }
+    } catch {
+      // replay must never break message capture
+    }
   }
 
   /** While a replay records, the error carries its id (`tags.replay_id` is what the server reads). */
