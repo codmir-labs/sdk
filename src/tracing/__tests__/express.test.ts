@@ -102,4 +102,17 @@ describe("express tracingHandler", () => {
     await Codmir.flush();
     expect(sentTransactions(calls).at(-1).name).toBe("GET /orders");
   });
+
+  it("names a request whose url is only a query by the root", async () => {
+    const req = fakeReq();
+    delete req.path;
+    req.url = "?token=abc";
+    const res = fakeRes();
+    Codmir.tracingHandler()(req, res, () => undefined);
+    res.emit("finish");
+    await Codmir.flush();
+    const name = sentTransactions(calls).at(-1).name;
+    expect(name).toBe("GET /");
+    expect(name).not.toContain("token");
+  });
 });

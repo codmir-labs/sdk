@@ -17,6 +17,9 @@ describe("a path parameter after a semicolon", () => {
     expect(maskPathSecrets("/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D")).toBe("/cart");
     expect(scrubUrl("/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D?x=1")).toBe("/cart");
   });
+  it("cuts at the first semicolon when a segment has two parameters", () => {
+    expect(scrubUrl("https://shop.example.com/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D;lang=en/items")).toBe("https://shop.example.com/cart/items");
+  });
 
   it("leaves a URL without a semicolon, and a semicolon in the query, as they were", () => {
     expect(scrubUrl("https://shop.example.com/a/b/c")).toBe("https://shop.example.com/a/b/c");
