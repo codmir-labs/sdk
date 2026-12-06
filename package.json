@@ -256,7 +256,8 @@
     "check:words": "node scripts/check-public-words.mjs",
     "typecheck": "tsc --noEmit",
     "test:agent-kit": "npm test --workspace @codmir/agent-kit",
-    "check:dist": "node scripts/check-dist-types.mjs"
+    "check:dist": "node scripts/check-dist-types.mjs",
+    "check:size": "node scripts/bundle-size.mjs --check"
   },
   "keywords": [
     "codmir",

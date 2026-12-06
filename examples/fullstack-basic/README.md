@@ -100,11 +100,11 @@ changes, the smoke fails here first.
 
 Nothing in the code changes, only the env:
 
-1. In your Codmir project, open **Settings > Codmir SDK** and copy the client key.
+1. In your Codmir project, open **Settings > Integrations > Codmir SDK** and copy the client key.
 2. Run the app against it:
 
    ```bash
-   CODMIR_DSN=<your Codmir address>/api/overseer CODMIR_CLIENT_KEY=<the key> npm start
+   CODMIR_DSN=https://www.codmir.com/api/v1/overseer CODMIR_CLIENT_KEY=<the key> npm start
    ```
 
 3. Open http://localhost:3000, type something, press Throw, and call `/api/demo` and `/api/boom`.
