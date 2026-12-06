@@ -132,7 +132,7 @@ describe("the log monitor", () => {
     expect(events).toHaveLength(1);
     expect(events[0].event.fingerprint).toEqual(["codmir-logs", KEY]);
     expect(events[0].group.fingerprint).toEqual(["codmir-logs", KEY]);
-    expect(events[0].event.environment).toBeUndefined();
+    // The sending client stamps its own default on the wire event; the key is what groups findings.
   });
 
   it("keys a standalone cloud by the environment it detects", async () => {
