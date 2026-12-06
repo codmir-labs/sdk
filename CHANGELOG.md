@@ -9,6 +9,10 @@
 * **overseer:** `init` from `@codmir/sdk` in a browser now captures uncaught errors and unhandled rejections (see Bug Fixes). An app that imports `init` from the root and wired its own `window` `error` and `unhandledrejection` listeners to `captureException` now sends each page error twice: remove those listeners, or pass `captureGlobalErrors: false` and `captureUnhandledRejections: false` to `init`. See [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md#root-init-in-a-browser-captures-page-errors).
 * **engines:** Node 18 is no longer supported: `engines.node` is `>=20` (Node 18 has been end of life since 2025-04-30). The server tracing code no longer imports `node:crypto` for Node 18, which had no `globalThis.crypto`, so `setRandomFill` is gone from the internal tracing module; trace and span ids come from `globalThis.crypto`. CI tests Node 20 and 22.
 
+### Deprecations
+
+* **replay:** `ReplayPlayer`, `createReplayPlayer` and the types `PlayerConfig`, `PlaybackState` and `PlaybackSpeed` are marked `@deprecated`: the player plays nothing, replays are watched in the Codmir app, and these exports will be removed in the next major version. Nothing warns at run time.
+
 ### Features
 
 * **overseer:** `beforeSend(event, hint)` gets a hint with `originalException` (the value passed to `captureException`) and `defaultFingerprint` (the group key the SDK sends when the event names none); an element equal to `"{{ default }}"` in a fingerprint, from a capture context, the scope or the hook, stands for that key, so `["{{ default }}", tenant]` splits one group by tenant, and a key made of it alone still carries `legacyFingerprint`; and `setFingerprint(fingerprint | null)` sets a key for the client, or for the request when called inside one, below a capture context's `fingerprint`. The new type is `BeforeSendHint`. A hook that takes one argument works as before.
