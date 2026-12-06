@@ -266,4 +266,32 @@ describe("setFingerprint", () => {
     const base = await defaultOf((x) => x.captureException(fail("boom")));
     expect(wire!.group.fingerprint).toEqual([...base, "tenant-a"]);
   });
+
+  it("is not grown by a hook that edits event.fingerprint in place", async () => {
+    installRequestScopeStore();
+    const push = (event: OverseerEvent) => {
+      event.fingerprint?.push("tenant-a");
+      return event;
+    };
+    const c = client({ beforeSend: push });
+    c.setFingerprint(["billing"]);
+    c.captureException(fail("one"));
+    c.captureException(fail("two"));
+    expect((await sent(c)).map((w) => w.group.fingerprint)).toEqual([
+      ["billing", "tenant-a"],
+      ["billing", "tenant-a"],
+    ]);
+
+    bodies = [];
+    const r = client({ beforeSend: push });
+    await withRequestScope(scope("/a"), async () => {
+      r.setFingerprint(["billing"]);
+      r.captureException(fail("one"));
+      r.captureException(fail("two"));
+    });
+    expect((await sent(r)).map((w) => w.group.fingerprint)).toEqual([
+      ["billing", "tenant-a"],
+      ["billing", "tenant-a"],
+    ]);
+  });
 });
