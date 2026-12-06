@@ -581,8 +581,13 @@ x-overseer-key: osk_example
    its legacy key (its line or message had changed since) starts one new issue. The platform's own copy of the
    fingerprint, for events that carry none (an older SDK's), stays the old rule.
 
-   Set `event.fingerprint` in `beforeSend` to group your own way: it wins, and then no `legacyFingerprint` is sent. The
-   culprit is for display and is unchanged: the frame the fingerprint uses, printed `file:line`.
+   Set `event.fingerprint` in `beforeSend` to group your own way: it wins, and then no `legacyFingerprint` is sent. An
+   element equal to `"{{ default }}"` stands for the key above, so `["{{ default }}", tenant]` keeps one group per
+   error and splits each by tenant; a key made of that element alone is the default key and still carries
+   `legacyFingerprint`. `setFingerprint(['billing'])` sets a key for the client, or for the request when it is called
+   inside one (`setFingerprint(null)` clears it); a `fingerprint` in `captureException`'s second argument wins over
+   both, and `beforeSend` sees the result in `event.fingerprint` and can replace it. The culprit is for display and is
+   unchanged: the frame the fingerprint uses, printed `file:line`.
 7. **Delivery.** A 2xx ends it. A network error, a 5xx, 408 or 429 puts the batch back and retries after 1 s, 2 s,
    4 s ... up to 60 s, honouring `Retry-After`. Any other 4xx drops the batch, because sending it again cannot help.
 
@@ -1914,6 +1919,8 @@ init({
 });
 ```
 
+`beforeSend(event, hint)` also gets a `hint`: `hint.originalException` is the value passed to `captureException` (absent for a message and for events the SDK builds itself), so `err.code` is in reach, and `hint.defaultFingerprint` is the group key the SDK sends when the event names none. `event.fingerprint` stays unset unless you or a capture context or `setFingerprint` set it. A hook that takes only `event` works as before. For example, `beforeSend(event, hint) { if ((hint.originalException as { code?: string })?.code === 'P2002') event.fingerprint = ['{{ default }}', 'unique-violation']; return event; }`.
+
 `beforeSend` gets copies of `user`, the breadcrumbs and `contexts`, so editing them never changes your own objects. If it throws, the event is dropped (never sent unscrubbed) and `onDropped` hears `before_send`. An async hook is awaited, and `flush()` and `close()` wait for it.
 
 #### Filtering noise
@@ -1996,7 +2003,7 @@ Leave it off unless you serve that manifest.
 | `tracePropagationTargets` | `[]` | URLs, besides same-origin ones, that get a `traceparent` header |
 | `replaysSessionSampleRate` | `0` | Read by `startReplay()` |
 | `replaysOnErrorSampleRate` | `1` | Read by `startReplay()` |
-| `beforeSend` | keeps every event | `(event) => event \| null`, for errors and messages; `null` drops the event |
+| `beforeSend` | keeps every event | `(event, hint) => event \| null`, for errors and messages; `null` drops the event. `hint` is `{ originalException?, defaultFingerprint? }` |
 | `beforeSendTransaction` | keeps every transaction | `(transaction) => transaction \| null`; `null` drops it. See [Tracing](#tracing) |
 | `ignoreErrors` | `[]` | Strings (substrings) and RegExps; an error or message that matches is not sent. See [Filtering noise](#filtering-noise) |
 | `defaultIgnoreErrors` | `true` | The built-in entries: the cross-origin `Script error.` and `ResizeObserver loop…`. `false` turns them off |
@@ -2671,7 +2678,7 @@ so one bug stays one issue across deploys, browsers and user input; two throw si
 routes, stay two. Too much in one issue: the frames are in your own code, so look at what the first three in-app frames
 share, and set `event.fingerprint` in `beforeSend` to split it. Too many issues: a frameless error groups by its message,
 so give it a stack or set `event.fingerprint`; a file whose name differs by more than a
-content hash or a path prefix is a different file; a minified build whose function names are mangled keys on the file and the message, so keep the names (esbuild `keepNames`, terser `keep_fnames` and `keep_classnames`). `event.fingerprint` set in `beforeSend` wins over the computed one.
+content hash or a path prefix is a different file; a minified build whose function names are mangled keys on the file and the message, so keep the names (esbuild `keepNames`, terser `keep_fnames` and `keep_classnames`). `event.fingerprint` set in `beforeSend` wins over the computed one. Put `"{{ default }}"` in it to extend the computed key instead of replacing it.
 
 </details>
 

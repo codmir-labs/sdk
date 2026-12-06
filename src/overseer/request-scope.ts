@@ -28,6 +28,8 @@ export interface RequestScope {
   user?: UserContext | null;
   /** The request's own tags, set by `setTag` and `setTags` inside it. They win over the process-wide tags, key by key. */
   tags?: Record<string, string>;
+  /** The request's own group key, set by `setFingerprint` inside it. A capture context's key wins over it; it wins over the client's. */
+  fingerprint?: string[];
   /** The request's own extras, set by `setExtra` inside it. They win over the process-wide extras, key by key. */
   extras?: Record<string, unknown>;
   /** The request's own breadcrumbs, at most the newest 20, which an event carries after the process-wide ones. */
