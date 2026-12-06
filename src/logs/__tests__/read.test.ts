@@ -238,7 +238,7 @@ const line = (i) =>
   : i % 5 === 2 ? \`2026-11-24T10:00:00Z INFO request \${i} handled in \${i % 50} ms for user-\${i % 1000} and some padding to make the line longer\\n\`
   : i % 5 === 3 ? \`203.0.113.\${i % 250} - - [24/Nov/2026:10:00:00 +0000] "GET /static/file\${i % 1000}.js HTTP/1.1" 304 0 "-" "Mozilla/5.0"\\n\`
   : \`{"level":30,"time":\${1795514400000 + i},"msg":"tick \${i}","req":{"method":"POST","url":"/api/v\${i % 3}/things/\${i}"},"res":{"statusCode":\${i % 41 === 0 ? 503 : 201}}}\\n\`;
-let chunks = 0, produced = 0, baseline = 0, peak = 0, rssBase = 0, rssPeak = 0;
+let chunks = 0, produced = 0, baseline = 0, peak = 0, rssBase = 0, rssPeak = 0, abBase = 0, abPeak = 0;
 const src = (async function* () {
   let i = 0, buf = "";
   while (produced < MB * 1024 * 1024) {
@@ -250,8 +250,8 @@ const src = (async function* () {
       if (++chunks % 20 === 0) {
         global.gc();
         const u = process.memoryUsage();
-        if (!baseline && produced > 40 * 1024 * 1024) { baseline = u.heapUsed; rssBase = u.rss; }
-        if (baseline) { peak = Math.max(peak, u.heapUsed); rssPeak = Math.max(rssPeak, u.rss); }
+        if (!baseline && produced > 40 * 1024 * 1024) { baseline = u.heapUsed; rssBase = u.rss; abBase = u.arrayBuffers; }
+        if (baseline) { peak = Math.max(peak, u.heapUsed); rssPeak = Math.max(rssPeak, u.rss); abPeak = Math.max(abPeak, u.arrayBuffers); }
       }
     }
   }
@@ -259,20 +259,23 @@ const src = (async function* () {
 const t0 = Date.now();
 const r = await readLog(src, m);
 await m.stop();
-console.log(JSON.stringify({ ...r, seconds: (Date.now() - t0) / 1000, baseline, peak, rssBase, rssPeak }));
+console.log(JSON.stringify({ ...r, seconds: (Date.now() - t0) / 1000, baseline, peak, rssBase, rssPeak, abBase, abPeak }));
 `,
     );
     const res = spawnSync(process.execPath, ["--expose-gc", "--max-old-space-size=64", script], { encoding: "utf8", timeout: 170_000, env: { ...process.env, NODE_OPTIONS: "" } });
     expect(res.stderr).toBe("");
     expect(res.status).toBe(0);
-    const out = JSON.parse(res.stdout) as ReadResult & { seconds: number; baseline: number; peak: number; rssBase: number; rssPeak: number };
+    const out = JSON.parse(res.stdout) as ReadResult & { seconds: number; baseline: number; peak: number; rssBase: number; rssPeak: number; abBase: number; abPeak: number };
     expect(out.bytes).toBeGreaterThanOrEqual(MB * 1024 * 1024);
     expect(out.lines).toBeGreaterThan(1_000_000);
     expect(out.records + out.requests).toBe(out.lines);
     expect(out.baseline).toBeGreaterThan(0);
-    // 160 MB more input: the heap after a collection grew by under 8 MB, and the resident size by under 48 MB.
+    // 160 MB more input: after a collection the heap grew by under 8 MB, and so did the Buffers held off the heap,
+    // which is where kept chunks would go (the heap is capped at 64 MB). The resident size is only a backstop: on
+    // Node 24 it grows about 50 MB here with nothing kept (52.8 MB on CI, heap flat), so its bound is 96 MB.
     expect(out.peak - out.baseline, JSON.stringify(out)).toBeLessThan(8 * 1024 * 1024);
-    expect(out.rssPeak - out.rssBase, JSON.stringify(out)).toBeLessThan(48 * 1024 * 1024);
+    expect(out.abPeak - out.abBase, JSON.stringify(out)).toBeLessThan(8 * 1024 * 1024);
+    expect(out.rssPeak - out.rssBase, JSON.stringify(out)).toBeLessThan(96 * 1024 * 1024);
     console.log(`${MB} MB: ${out.lines} lines in ${out.seconds.toFixed(1)} s, heap ${(out.baseline / 1e6).toFixed(1)} to ${(out.peak / 1e6).toFixed(1)} MB, resident ${(out.rssBase / 1e6).toFixed(0)} to ${(out.rssPeak / 1e6).toFixed(0)} MB`);
   }, 180_000);
 });
