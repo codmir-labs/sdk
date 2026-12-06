@@ -6,6 +6,7 @@
 import type { OverseerEvent } from "../overseer/index";
 import { SDK_VERSION } from "../version";
 import { num } from "./num";
+import { detectEnvironment, namedEnvironment } from "../overseer/detect";
 import { nameOf, redact } from "./redact";
 import type { CloudOptions, Finding, LogLevel, MonitorStats } from "./types";
 
@@ -60,6 +61,9 @@ const cut = (s: unknown, n: number): string => redact(s).slice(0, n);
 /** The flat error event of a finding. `fingerprint` is the group, so one finding is one issue and a repeat counts up. */
 export function findingEvent(f: Finding, meta: { environment?: string; release?: string; hits?: number }): OverseerEvent {
   const title = cut(f.title, 200);
+  // As the log drain keys it: production and no environment share the plain key, any other environment is its own issue.
+  const named = cut(meta.environment, 32);
+  const env = named && named !== "production" ? named : "";
   const releases = f.releases.map((r) => nameOf(r)).filter(Boolean);
   const release = releases[releases.length - 1] ?? nameOf(meta.release);
   const level = eventLevel(f);
@@ -84,7 +88,7 @@ export function findingEvent(f: Finding, meta: { environment?: string; release?:
     level,
     message: title,
     exception: { type: f.kind === "request" ? `HTTP${f.status}` : level === "warning" ? "LogWarning" : "LogError", value: title },
-    fingerprint: ["codmir-logs", cut(f.key, 200)],
+    fingerprint: env ? ["codmir-logs", cut(f.key, 200), env] : ["codmir-logs", cut(f.key, 200)],
     tags,
     extra: {
       firstSeen: f.firstSeen,
@@ -94,7 +98,7 @@ export function findingEvent(f: Finding, meta: { environment?: string; release?:
       ...(f.families ? { families: f.families } : {}),
       sample: cut(f.sample, 300),
     },
-    ...(meta.environment ? { environment: cut(meta.environment, 32) } : {}),
+    ...(env ? { environment: env } : {}),
     ...(release ? { release } : {}),
     sdk: { name: "codmir-logs", version: SDK_VERSION },
   };
@@ -106,6 +110,8 @@ type SdkClient = NonNullable<ReturnType<OverseerModule["getClient"]>>;
 export interface Cloud {
   /** The candidates to send now, caps applied; their `state` is marked sent. */
   select(candidates: Candidate[], now: number): Candidate[];
+  /** The environment the findings are sent for: the `environment` option, else what the sending client was given or detected; `""` when none. */
+  environment(): Promise<string>;
   /** Hands the events to the client and waits for its flush, at most 5 s. `chosen[i]` is the finding of `events[i]`. Never throws. */
   send(events: OverseerEvent[], chosen?: Candidate[]): Promise<boolean>;
   counters(): MonitorStats["cloud"];
@@ -208,6 +214,12 @@ export function createCloud(
   };
 
   return {
+    async environment() {
+      if (o.environment || base.environment) return o.environment || base.environment || "";
+      if (o.apiKey) return detectEnvironment();
+      return namedEnvironment(await client());
+    },
+
     select(candidates, now) {
       if (now < pausedUntil) return [];
       lastNow = now;

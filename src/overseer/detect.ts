@@ -49,6 +49,18 @@ export function detectEnvironment(): string {
   );
 }
 
+const named = new WeakMap<object, string>();
+
+/** Internal: remembers the environment a client was given or detected, `""` when it fell back to its default. */
+export function noteEnvironment(client: object, environment: string): void {
+  named.set(client, environment);
+}
+
+/** Internal: the environment the app set or the host named for this client; `""` when the client only fell back to `development`. */
+export function namedEnvironment(client: object | null | undefined): string {
+  return (client && named.get(client)) || "";
+}
+
 /** What Vercel exposes to a Next.js client bundle: the commit and the environment, empty when not inlined. */
 export function detectNextClientHost(): { release: string; environment: string } {
   return {

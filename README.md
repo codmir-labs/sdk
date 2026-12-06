@@ -601,7 +601,7 @@ init({
   trackNavigation: true, // default true: navigation breadcrumbs for pushState, replaceState and popstate
   trackConsole: ['error', 'warn'], // default ['error', 'warn']: console breadcrumbs; true is the default, false is off
   trackInputs: false, // default false: ui.input breadcrumbs, never the value
-  captureConsoleErrors: false, // default false: console.error sent as an error-level message
+  captureConsoleErrors: false, // default false: console.error(err) sent as an error event, any other call as an error-level message
   tracesSampleRate: 0.2, // above 0 turns on pageload and navigation transactions
 });
 
@@ -2073,7 +2073,7 @@ Each framework's `init()` takes the core options plus its own:
 | --- | --- | --- |
 | `captureGlobalErrors` | `true` | Capture `window` `error` events |
 | `captureUnhandledRejections` | `true` | Capture `unhandledrejection` events |
-| `captureConsoleErrors` | `false` | Send each `console.error` as an error-level message |
+| `captureConsoleErrors` | `false` | Send each `console.error`: a call with an Error argument as an error event (sampled by `sampleRate`), any other call as an error-level message (sampled by `messageSampleRate`) |
 | `trackClicks` | `true` | `ui.click` breadcrumbs |
 | `trackInputs` | `false` | `ui.input` breadcrumbs: element and type, never the value |
 | `trackRequests` | `true` | `fetch` and XHR breadcrumbs, `http.client` spans and `traceparent` |
@@ -2567,7 +2567,11 @@ is tree-shaken, then compressed with gzip level 9. Importing less can only make 
 | `@codmir/sdk/logs/node` | 19.6 kB | 8.6 kB, with the line parsers and the redaction they use |
 | `@codmir/sdk/logs/parse` | 12.2 kB | 5.4 kB |
 | `@codmir/sdk/feedback` | 7.7 kB | 3.2 kB, with the URL helpers it shares with tracing and the SDK version |
+| `@codmir/sdk` | 135.2 kB, 59.5 kB of it zod | 39.8 kB |
 | `codmir-logs` (the command, a Node program, not a page's bundle) | 46.6 kB | 19.5 kB |
+
+The root's number holds zod only because it exports the two schemas, `CreateTicketSchema` and `CreateAgentTaskSchema`; an app
+that imports `CodmirClient` alone gets 5.4 kB minified (1.8 kB gzip), with no zod.
 
 rrweb is a separate chunk that loads only when `startReplay()` decides to record. The log monitor loads the error client
 only when `cloud` is on.

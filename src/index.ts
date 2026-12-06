@@ -169,7 +169,7 @@ export type {
 } from "./types";
 
 // Error class
-export { CodmirApiError } from "./types";
+export { CodmirApiError } from "./api-error";
 
 // Schemas for validation
 export { CreateTicketSchema, CreateAgentTaskSchema } from "./types";
