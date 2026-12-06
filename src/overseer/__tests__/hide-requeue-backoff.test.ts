@@ -214,4 +214,57 @@ describe("a batch put back at page hide", () => {
     expect(calls.slice(before).every((x) => !x.messages.includes("doomed:e"))).toBe(true);
     c.close();
   });
+  it("keeps a batch the server found too large, whole and unreported, for the normal send to cut", async () => {
+    const dropped: unknown[] = [];
+    const c = new OverseerClient({
+      clientKey: "osk_test",
+      environment: "production",
+      rateLimit: false,
+      onDropped: (info: unknown) => dropped.push(info),
+    } as never);
+    c.init();
+    // The server takes no batch of two: a page-hide send is answered 413, and so is a normal send of both events.
+    respond = (call) => (call.messages.length > 1 ? new Response("too large", { status: 413 }) : new Response("{}", { status: 200 }));
+    await capture(c, "first");
+    await capture(c, "second");
+    await hide();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].keepalive).toBe(true);
+    expect(calls[0].messages).toEqual(["first:ee", "second:e"]);
+    expect(dropped).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    const after = calls.slice(1);
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.every((x) => !x.keepalive)).toBe(true);
+    expect(after.flatMap((x) => x.messages)).toEqual(expect.arrayContaining(["first:ee", "second:e"]));
+    expect(after.some((x) => x.messages.length === 1)).toBe(true);
+    expect(dropped).toEqual([]);
+    c.close();
+  });
+
+  it("replaces a shorter retry that is already scheduled with the wait the page-hide answer asks for", async () => {
+    const c = client();
+    // A normal send fails with no Retry-After: a retry is due in about 1 s.
+    respond = () => new Response("down", { status: 500 });
+    await capture(c, "first");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].keepalive).toBe(false);
+
+    // A page hide before it is due is answered 429 with a Retry-After of 120 s.
+    await capture(c, "second");
+    respond = () => new Response("slow down", { status: 429, headers: { "Retry-After": "120" } });
+    await hide();
+    const before = calls.length;
+    expect(calls[before - 1].keepalive).toBe(true);
+
+    respond = () => new Response("{}", { status: 200 });
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(calls).toHaveLength(before);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls.length).toBeGreaterThan(before);
+    expect(calls.slice(before).every((x) => !x.keepalive)).toBe(true);
+    c.close();
+  });
 });
