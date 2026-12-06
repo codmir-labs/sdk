@@ -245,7 +245,10 @@ describe("a response whose body nobody finishes", () => {
       if (ms === STREAM_END_BACKSTOP_MS) (backstop = t, (t.unref = unref));
       return t;
     }) as unknown as typeof setTimeout;
-    globalThis.clearTimeout = ((t: Parameters<typeof clearTimeout>[0]) => (t === backstop && clear(), realClear(t))) as typeof clearTimeout;
+    globalThis.clearTimeout = ((t: Parameters<typeof clearTimeout>[0]) => {
+      if (t === backstop) clear();
+      realClear(t);
+    }) as typeof clearTimeout;
     try {
       const res = await withCodmirTracing(async () => new Response("x"), { route: "/api/stream" })(new Request(url));
       expect(unref).toHaveBeenCalledTimes(1);

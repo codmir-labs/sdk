@@ -179,14 +179,13 @@ function streamUntilEnd(result: unknown, done: (status: number, failed: boolean,
   const body = result.body;
   if (!body || body.locked || result.bodyUsed || (result as { webSocket?: unknown }).webSocket) return undefined;
   let ended = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const end = (failed: boolean, timedOut = false): Promise<void> => {
     if (ended) return Promise.resolve();
     ended = true;
-    if (timer !== undefined) clearTimeout(timer);
+    clearTimeout(timer);
     return done(result.status, failed, timedOut).catch(() => undefined);
   };
-  timer = setTimeout(() => void end(false, true), STREAM_END_BACKSTOP_MS);
+  const timer = setTimeout(() => void end(false, true), STREAM_END_BACKSTOP_MS);
   // A pending backstop never keeps the process alive.
   (timer as { unref?: () => void }).unref?.();
   const source = body.getReader();
