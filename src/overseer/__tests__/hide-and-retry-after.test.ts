@@ -132,7 +132,8 @@ describe("an oversize event at page hide", () => {
 
   it("an event that cannot be trimmed to fit is reported as too_large and does not block the queue", async () => {
     const c = client();
-    c.captureException(new Error(`huge:${"h".repeat(30_000)}`)); // the message travels three times: over 60,000 with no breadcrumbs
+    // Clipping cuts only long strings and long arrays, so 1,000 values of 100 characters stay over 60,000 with no breadcrumbs.
+    c.captureException(new Error("huge"), { extra: Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`k${i}`, "v".repeat(100)])) });
     c.captureException(new Error("after:one"));
     await vi.advanceTimersByTimeAsync(0);
     await hide();
