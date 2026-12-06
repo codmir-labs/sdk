@@ -363,23 +363,121 @@ export function withoutOldestBreadcrumbs<T extends { type: string }>(event: T, c
   return { ...event, breadcrumbs: crumbs.slice(count) };
 }
 
+/** Characters of the message and of an exception value the server keeps; clipping them first loses nothing it would show. */
+export const MAX_MESSAGE_CHARS = 8000;
+/** Characters of one string in `extra` or in an app context that an event too large for a request keeps. */
+export const MAX_CLIPPED_STRING_CHARS = 2000;
+/** Items of one array in `extra` or in an app context that an event too large for a request keeps. */
+export const MAX_CLIPPED_ARRAY_ITEMS = 100;
+/** Contexts the platform keeps; every other one holds app data and may be clipped. */
+const PLATFORM_CONTEXTS = new Set(["browser", "os", "runtime", "device", "trace"]);
+const MAX_CLIP_DEPTH = 10;
+
+/** `text` cut to `limit` characters and followed by a note of how many were cut; a string within the limit is returned as it is. */
+function clipString(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  let end = limit;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--; // never leave half a surrogate pair
+  return `${text.slice(0, end)}…[clipped ${text.length - end} chars]`;
+}
+
+/** `value` with every string cut and every array shortened, at any depth of arrays and plain objects; the same object when nothing needed it. */
+function clipValue(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return clipString(value, MAX_CLIPPED_STRING_CHARS);
+  if (value === null || typeof value !== "object" || depth >= MAX_CLIP_DEPTH) return value;
+  if (Array.isArray(value)) {
+    const kept = value.length > MAX_CLIPPED_ARRAY_ITEMS ? value.slice(0, MAX_CLIPPED_ARRAY_ITEMS) : value;
+    const items = kept.map((item) => clipValue(item, depth + 1));
+    if (kept === value && items.every((item, i) => item === value[i])) return value;
+    if (kept !== value) items.push(`…[clipped ${value.length - kept.length} items]`);
+    return items;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  return clipRecord(value as Record<string, unknown>, depth + 1, () => true);
+}
+
+function clipRecord(record: Record<string, unknown>, depth: number, wanted: (key: string) => boolean): Record<string, unknown> {
+  let out: Record<string, unknown> | null = null;
+  for (const [key, v] of Object.entries(record)) {
+    if (!wanted(key)) continue;
+    const clipped = clipValue(v, depth);
+    if (clipped === v) continue;
+    out ??= { ...record };
+    out[key] = clipped;
+  }
+  return out ?? record;
+}
+
+/** A copy of `event` whose message and exception values (and those of its causes) are cut to {@link MAX_MESSAGE_CHARS}; the same event when none is longer. */
+function withClippedMessage<T extends { type: string }>(event: T): T {
+  const source = event as unknown as { message?: unknown; exception?: { value?: unknown; causes?: Array<{ value?: unknown }> } };
+  const patch: Record<string, unknown> = {};
+  if (typeof source.message === "string" && source.message.length > MAX_MESSAGE_CHARS) patch.message = clipString(source.message, MAX_MESSAGE_CHARS);
+  const exception = source.exception;
+  if (exception && typeof exception === "object") {
+    const next: Record<string, unknown> = {};
+    if (typeof exception.value === "string" && exception.value.length > MAX_MESSAGE_CHARS) next.value = clipString(exception.value, MAX_MESSAGE_CHARS);
+    if (Array.isArray(exception.causes) && exception.causes.some((c) => typeof c?.value === "string" && c.value.length > MAX_MESSAGE_CHARS)) {
+      next.causes = exception.causes.map((c) =>
+        typeof c?.value === "string" && c.value.length > MAX_MESSAGE_CHARS ? { ...c, value: clipString(c.value, MAX_MESSAGE_CHARS) } : c,
+      );
+    }
+    if (Object.keys(next).length > 0) patch.exception = { ...exception, ...next };
+  }
+  return Object.keys(patch).length > 0 ? { ...event, ...patch } : event;
+}
+
+/** A copy of `event` whose `extra` and app contexts hold no string over {@link MAX_CLIPPED_STRING_CHARS} and no array over {@link MAX_CLIPPED_ARRAY_ITEMS} items; the same event when none does. */
+function withClippedExtra<T extends { type: string }>(event: T): T {
+  const source = event as unknown as { extra?: unknown; contexts?: unknown };
+  const patch: Record<string, unknown> = {};
+  for (const [field, wanted] of [
+    ["extra", () => true],
+    ["contexts", (key: string) => !PLATFORM_CONTEXTS.has(key)],
+  ] as const) {
+    const record = source[field];
+    if (record === null || typeof record !== "object" || Array.isArray(record)) continue;
+    const clipped = clipRecord(record as Record<string, unknown>, 1, wanted);
+    if (clipped !== record) patch[field] = clipped;
+  }
+  return Object.keys(patch).length > 0 ? { ...event, ...patch } : event;
+}
+
 /**
- * A copy of `event` that takes at most `budget` bytes on the wire, losing breadcrumbs oldest first,
- * or null when it does not fit even with none left. An event that already fits is returned as it is.
+ * A copy of `event` that takes at most `budget` bytes on the wire, or null when it does not fit however it is cut.
+ * An event that already fits is returned as it is. Otherwise it is cut in this order, measured again after each step,
+ * and the first cut that makes it fit is the last:
+ * 1. the message and each exception value are clipped to {@link MAX_MESSAGE_CHARS} characters, as many as the server keeps;
+ * 2. breadcrumbs are dropped, oldest first;
+ * 3. each string in `extra` and in the app's contexts is clipped to {@link MAX_CLIPPED_STRING_CHARS} characters and each array to {@link MAX_CLIPPED_ARRAY_ITEMS} items.
+ * Every cut leaves a note of what was cut. The caller's event is not touched.
  */
 export function fitEventToBytes<T extends { type: string }>(event: T, budget: number): T | null {
   let size = wireEventBytes(event);
   if (size <= budget) return event;
-  const crumbs = (event as { breadcrumbs?: unknown[] }).breadcrumbs;
-  if (!Array.isArray(crumbs) || crumbs.length === 0) return null;
-  // Each breadcrumb is sized once; dropping one frees its bytes and one comma (none for the last one left).
-  let drop = 0;
-  while (drop < crumbs.length && size > budget) {
-    size -= utf8Bytes(safeStringify(crumbs[drop]) ?? "null") + (drop < crumbs.length - 1 ? 1 : 0);
-    drop++;
+  let current = withClippedMessage(event);
+  if (current !== event) {
+    size = wireEventBytes(current);
+    if (size <= budget) return current;
   }
-  const fitted = withoutOldestBreadcrumbs(event, drop);
-  return fitted && wireEventBytes(fitted) <= budget ? fitted : null;
+  const crumbs = (current as { breadcrumbs?: unknown[] }).breadcrumbs;
+  if (Array.isArray(crumbs) && crumbs.length > 0) {
+    // Each breadcrumb is sized once; dropping one frees its bytes and one comma (none for the last one left).
+    let drop = 0;
+    while (drop < crumbs.length && size > budget) {
+      size -= utf8Bytes(safeStringify(crumbs[drop]) ?? "null") + (drop < crumbs.length - 1 ? 1 : 0);
+      drop++;
+    }
+    const fitted = withoutOldestBreadcrumbs(current, drop);
+    if (fitted) {
+      current = fitted;
+      if (wireEventBytes(current) <= budget) return current;
+    }
+  }
+  const clipped = withClippedExtra(current);
+  return clipped !== current && wireEventBytes(clipped) <= budget ? clipped : null;
 }
 
 /** Delay before retry number `attempt` (0-based): 1s, 2s, 4s ... capped at {@link RETRY_MAX_MS}. */

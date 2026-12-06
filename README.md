@@ -220,7 +220,7 @@ An object is a capture context only when every own key is one of `tags`, `extra`
 objects; `level` one of the five levels; `fingerprint` a non-empty string or an array of strings; `contexts` an object of objects.
 Any other object, such as `{ orderId: 7, level: 'warning' }` or `{ level: 'loud' }`, is `extra` as a whole, so it is not read as
 something else. A `level` here wins over the one an integration sets. The Express and Next.js integrations send the
-route pattern as the tag `route`. Issues can be filtered by tags; `extra` is kept with the issue, within size limits; of
+route pattern as the tag `route`. Issues can be filtered by tags; `extra` is kept with the issue; when an event is too large for a request, a message or exception value over 8,000 characters is clipped first, then breadcrumbs are dropped, oldest first, then each string in `extra` and in your own `contexts` is clipped to 2,000 characters and each array to 100 items, each cut ending in a note such as `…[clipped 291904 chars]`, and only an event that still does not fit is dropped as `too_large`; of
 `contexts` the platform keeps only `browser`, `os`, `runtime`, `device` and `trace`, so your app's own data belongs in `extra` or in tags.
 Secret-looking values in `extra`, `contexts`, tags and the message are masked before an event is sent.
 

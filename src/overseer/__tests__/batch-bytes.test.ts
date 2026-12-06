@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverseerClient } from "../index";
-import { MAX_BATCH_BYTES } from "../transport";
+import { MAX_BATCH_BYTES, fitEventToBytes, toWireEvent } from "../transport";
 
 const SERVER_CAP = 262_144;
 
@@ -78,6 +78,9 @@ describe("batches are cut by bytes", () => {
   });
 });
 
+/** 10,000 keys of 100 characters each: no clipping of a string or an array makes this fit. */
+const unfittableExtra = () => Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [`k${i}`, "v".repeat(100)]));
+
 describe("one event over the cap", () => {
   it("is sent with its oldest breadcrumbs cut, newest kept, and the caller's object untouched", async () => {
     const onDropped = vi.fn();
@@ -105,9 +108,9 @@ describe("one event over the cap", () => {
     expect(onDropped).not.toHaveBeenCalled();
   });
 
-  it("is dropped as too_large, never sent, when it cannot fit without breadcrumbs", async () => {
+  it("is dropped as too_large, never sent, when it cannot fit even clipped and without breadcrumbs", async () => {
     const { c, onDropped } = client();
-    c.captureMessage("y".repeat(300_000));
+    c.captureException(new Error("boom"), { extra: unfittableExtra() });
     expect(await c.flush()).toBe(true);
 
     expect(bodies).toHaveLength(0);
@@ -117,15 +120,13 @@ describe("one event over the cap", () => {
 
   it("does not hold back the events behind it", async () => {
     const { c, onDropped } = client();
-    c.captureMessage("y".repeat(300_000));
+    c.captureException(new Error("boom"), { extra: unfittableExtra() });
     c.captureMessage("fine");
     expect(await c.flush()).toBe(true);
     expect(sentMessages()).toEqual(["fine"]);
     expect(onDropped).toHaveBeenCalledTimes(1);
   });
-});
 
-describe("a 413 splits instead of dropping", () => {
   it("halves a batch the server refuses and gets every event through", async () => {
     answer413 = (body) => (JSON.parse(body).events as unknown[]).length > 10;
     const { c, onDropped } = client();
@@ -161,5 +162,141 @@ describe("a 413 splits instead of dropping", () => {
     expect(bodies).toHaveLength(2);
     expect(JSON.parse(bodies[1]).events[0].message).toBe("once");
     expect(onDropped).not.toHaveBeenCalled();
+  });
+});
+
+describe("one large value is clipped, not the whole event dropped", () => {
+  type Sent = { event: { message: string; exception: { value: string }; extra: Record<string, unknown>; breadcrumbs: unknown[] } };
+  const sent = (): Sent[] => bodies.flatMap((b) => JSON.parse(b).events as Sent[]);
+
+  it("sends an error with a 300 KB message in one request, clipped to 8,000 characters, with its breadcrumbs", async () => {
+    const { c, onDropped } = client();
+    crumbs(c, 5, 100);
+    c.captureException(new Error("m".repeat(300_000)));
+    expect(await c.flush()).toBe(true);
+
+    expect(bodies).toHaveLength(1);
+    expect(bytesOf(bodies[0])).toBeLessThanOrEqual(MAX_BATCH_BYTES);
+    const [{ event }] = sent();
+    expect(event.message).toBe(`${"m".repeat(8000)}…[clipped 292000 chars]`);
+    expect(event.exception.value).toBe(`${"m".repeat(8000)}…[clipped 292000 chars]`);
+    expect(event.breadcrumbs).toHaveLength(5);
+    expect(onDropped).not.toHaveBeenCalled();
+  });
+
+  it("sends an error with a 300 KB string in extra clipped to 2,000 characters, and leaves a small extra alone", async () => {
+    const { c, onDropped } = client();
+    c.captureException(new Error("boom"), { extra: { page: "<html>".padEnd(300_000, "h"), orderId: "ord_123" } });
+    expect(await c.flush()).toBe(true);
+
+    expect(bodies).toHaveLength(1);
+    const [{ event }] = sent();
+    expect(event.extra.page).toBe(`${"<html>".padEnd(2000, "h")}…[clipped 298000 chars]`);
+    expect(event.extra.orderId).toBe("ord_123");
+    expect(event.message).toBe("boom");
+    expect(onDropped).not.toHaveBeenCalled();
+  });
+
+  it("sends an array of 10,000 items in extra as 100 items and a note", async () => {
+    const { c, onDropped } = client();
+    c.captureException(new Error("boom"), { extra: { rows: Array.from({ length: 10_000 }, (_, i) => `row-${i}-`.padEnd(40, "r")) } });
+    expect(await c.flush()).toBe(true);
+
+    expect(bodies).toHaveLength(1);
+    const rows = sent()[0].event.extra.rows as string[];
+    expect(rows).toHaveLength(101);
+    expect(rows[0].startsWith("row-0-")).toBe(true);
+    expect(rows[99].startsWith("row-99-")).toBe(true);
+    expect(rows[100]).toBe("…[clipped 9900 items]");
+    expect(onDropped).not.toHaveBeenCalled();
+  });
+
+  it("sends an event that fits as it was: the same bytes and no note", async () => {
+    const { c } = client();
+    crumbs(c, 3, 100);
+    c.captureException(new Error("small"), { extra: { text: "t".repeat(5000), rows: Array.from({ length: 300 }, (_, i) => i) } });
+    expect(await c.flush()).toBe(true);
+
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).not.toContain("\u2026[clip" + "ped");
+    const [{ event }] = sent();
+    expect(event.extra.text).toBe("t".repeat(5000));
+    expect(event.extra.rows).toHaveLength(300);
+    expect(event.breadcrumbs).toHaveLength(3);
+  });
+
+  it("drops an event that cannot fit even clipped, once, as too_large", async () => {
+    const { c, onDropped } = client();
+    c.captureException(new Error("boom"), { extra: unfittableExtra() });
+    expect(await c.flush()).toBe(true);
+
+    expect(bodies).toHaveLength(0);
+    expect(onDropped).toHaveBeenCalledTimes(1);
+    expect(onDropped.mock.calls[0][0]).toMatchObject({ events: 1, reason: "too_large" });
+  });
+});
+
+describe("fitEventToBytes", () => {
+  const wire = (e: object) => bytesOf(JSON.stringify(toWireEvent(e as { type: string })));
+  const crumb = (i: number) => ({ type: "log", message: `${i}:`.padEnd(2000, "c") });
+  const make = (patch: Record<string, unknown> = {}) => ({
+    id: "e1",
+    type: "error",
+    timestamp: "2026-01-01T00:00:00.000Z",
+    level: "error",
+    message: "boom",
+    exception: { type: "Error", value: "boom" },
+    breadcrumbs: [crumb(0), crumb(1), crumb(2)],
+    ...patch,
+  });
+
+  it("returns an event that fits as the same object", () => {
+    const event = make();
+    expect(fitEventToBytes(event, wire(event))).toBe(event);
+  });
+
+  it("clips the message before it drops a breadcrumb, and does not change the caller's event", () => {
+    const long = "x".repeat(50_000);
+    const event = make({ message: long, exception: { type: "Error", value: long } });
+    const budget = wire(make()) + 8100 * 3 + 200; // room for the clipped message in its three places, not for the long one
+    const fitted = fitEventToBytes(event, budget) as ReturnType<typeof make>;
+    expect(fitted.breadcrumbs).toHaveLength(3);
+    expect(fitted.message).toBe(`${"x".repeat(8000)}…[clipped 42000 chars]`);
+    expect(fitted.exception.value).toBe(fitted.message);
+    expect(event.message).toBe(long);
+    expect(event.exception.value).toBe(long);
+  });
+
+  it("drops breadcrumbs, oldest first, before it clips extra", () => {
+    const text = "t".repeat(10_000);
+    const event = make({ extra: { text } });
+    const budget = wire(make({ breadcrumbs: [crumb(2)] })) + 10_100;
+    const fitted = fitEventToBytes(event, budget) as ReturnType<typeof make> & { extra: { text: string } };
+    expect(fitted.breadcrumbs).toEqual([crumb(2)]);
+    expect(fitted.extra.text).toBe(text);
+  });
+
+  it("clips extra and app contexts once no breadcrumb is left, and keeps the platform's contexts as they are", () => {
+    const event = make({
+      extra: { nested: { deep: ["a".repeat(5000)] }, count: 3 },
+      contexts: { app: { blob: "b".repeat(100_000) }, browser: { name: "z".repeat(3000) } },
+    });
+    const fitted = fitEventToBytes(event, 20_000) as unknown as {
+      extra: { nested: { deep: string[] }; count: number };
+      contexts: { app: { blob: string }; browser: { name: string } };
+      breadcrumbs: unknown[];
+    };
+    expect(fitted.breadcrumbs).toHaveLength(0);
+    expect(fitted.extra.nested.deep[0]).toBe(`${"a".repeat(2000)}…[clipped 3000 chars]`);
+    expect(fitted.extra.count).toBe(3);
+    expect(fitted.contexts.app.blob).toBe(`${"b".repeat(2000)}…[clipped 98000 chars]`);
+    expect(fitted.contexts.browser.name).toBe("z".repeat(3000));
+    expect((event.extra as { nested: { deep: string[] } }).nested.deep[0]).toHaveLength(5000);
+    expect((event.contexts as { app: { blob: string } }).app.blob).toHaveLength(100_000);
+  });
+
+  it("returns null when clipping cannot make it fit", () => {
+    const event = make({ extra: Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`k${i}`, "v".repeat(100)])) });
+    expect(fitEventToBytes(event, 100_000)).toBeNull();
   });
 });
