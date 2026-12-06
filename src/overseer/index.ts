@@ -1769,7 +1769,7 @@ class OverseerClient {
         const fitted = fitEventToBytes(event, MAX_BATCH_BYTES - base);
         if (!fitted) {
           this.eventQueue.shift();
-          this.log("Event is over the size cap with no breadcrumbs left; dropping it");
+          this.log("Event is over the size cap even clipped and with no breadcrumbs; dropping it");
           this.tellDropped(1, 0, "too_large", [event]);
           continue;
         }
