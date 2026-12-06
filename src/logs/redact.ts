@@ -25,9 +25,10 @@ const JWT = /\beyJ[\w-]{5,}\.[\w-]{5,}(?:\.[\w-]*)?/g;
 const BEARER = /(bearer|basic)\s+([A-Za-z0-9._~+/=-]{6,})/gi;
 const PLACEHOLDER = "\\[(?:secret|token|jwt|email|ip|id|uuid|hex|num|cookie|redacted)\\]";
 // `auth` but not `author` (`authorization` stays one), and `sig` only as a whole part: `signal` and `design` are no secrets.
-// The name may be quoted, as in a JSON pair.
+// The name may be quoted, as in a JSON pair. An unquoted value ends at a quote only when that quote closes the text around it
+// (followed by the end, a space, a stop character or another quote); any other quote is part of the value, so no part of a secret is left.
 const SECRET_PAIR = new RegExp(
-  `((?:${SECRET_WORDS})[A-Za-z0-9_-]{0,40}|(?:^|[^A-Za-z0-9])sig(?:[_-][A-Za-z0-9_-]{0,40})?)(["']?)\\s*[=:]\\s*(?!(?:bearer|basic)\\b|${PLACEHOLDER})("[^"]*"|'[^']*'|[^\\s,;&)}\\]\"']+)`,
+  `((?:${SECRET_WORDS})[A-Za-z0-9_-]{0,40}|(?:^|[^A-Za-z0-9])sig(?:[_-][A-Za-z0-9_-]{0,40})?)(["']?)\\s*[=:]\\s*(?!(?:bearer|basic)\\b|${PLACEHOLDER})("[^"]*"|'[^']*'|(?:[^\\s,;&)}\\]\"']|[\"'](?![\\s,;&)}\\]\"']|$))+)`,
   "gi",
 );
 // Each prefix has its own form, so that no ordinary word is one: `skipped_records` and `npm-mirror-service` are words.
