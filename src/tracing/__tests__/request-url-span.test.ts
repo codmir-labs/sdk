@@ -58,6 +58,13 @@ describe("span url of a fetch", () => {
     expect(span.name).toBe("GET /api/items");
   });
 
+  it("a path parameter after a semicolon, such as a session id, is not in the span url or the breadcrumb", async () => {
+    const span = await viaFetch("https://shop.example.com/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D?x=1");
+    expect(span.data.url).toBe("https://shop.example.com/cart");
+    expect(crumb("fetch").data.url).toBe("https://shop.example.com/cart");
+    expect(JSON.stringify(crumb("fetch"))).not.toContain("1A2B3C4D5E6F7A8B9C0D");
+  });
+
   it("an absolute URL with credentials is origin and path", async () => {
     const span = await viaFetch("https://svc:SECRET_PASS@api.example.com/v1/items?q=SECRET_Q#SECRET_F");
     expect(span.data.url).toBe("https://api.example.com/v1/items");

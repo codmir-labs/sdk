@@ -45,7 +45,7 @@ const entriesOf = (subpaths: string[], condition: "import" | "require"): Entry[]
       const target = pkg.exports[subpath][condition].default;
       return { name: `@codmir/sdk${subpath.slice(1)} (${condition}: ${target.slice(2)})`, file: `${root}${target.slice(2)}` };
     });
-const browserSubpaths = Object.keys(pkg.exports).filter((subpath) => !NODE_ONLY.includes(subpath));
+const browserSubpaths = Object.keys(pkg.exports).filter((subpath) => subpath !== "./package.json" && !NODE_ONLY.includes(subpath));
 const browserEntries = [...entriesOf(browserSubpaths, "import"), ...entriesOf(browserSubpaths, "require")];
 // logs/node needs node:fs instead (the file sink); every other one needs node:async_hooks.
 const nodeEntries = entriesOf(NODE_ONLY.filter((subpath) => subpath !== "./logs/node"), "import");

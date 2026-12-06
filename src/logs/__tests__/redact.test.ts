@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quickest } from "../../__tests__/helpers/quickest";
-import { messageKey, pathPattern, redact, shortId, uaFamily } from "../redact";
+import { messageKey, pathPattern, redact, redactSecrets, shortId, uaFamily } from "../redact";
 
 // A small seeded generator, so a failing case can be replayed.
 function rng(seed: number): () => number {
@@ -113,6 +113,39 @@ describe("redact: property", () => {
       expect(redact(redact(text))).toBe(redact(text));
     }
     expect(redact("token=abc")).toBe("token=[secret]");
+  });
+
+  describe("a value that ends at a quote", () => {
+    it.each([
+      ["a double quote after the value", 'Copy token=abc123def"', 'Copy token=[secret]"'],
+      ["a single quote after the value", "Copy token=abc123def'", "Copy token=[secret]'"],
+      ["both quotes around text", 'button "Copy token=abc123def"', 'button "Copy token=[secret]"'],
+      ["no quote, as before", "Copy token=abc123def", "Copy token=[secret]"],
+      ["a single-quoted text around it", "it says 'token=abc123'", "it says 'token=[secret]'"],
+      ["a quote then a comma", "token=abc',", "token=[secret]',"],
+      ["a quote then the other quote", `button "it says 'token=abc123'"`, `button "it says 'token=[secret]'"`],
+      ["a quote then a space", "it says 'token=abc123' twice", "it says 'token=[secret]' twice"],
+    ])("keeps the quote after the value: %s", (_name, text, expected) => {
+      expect(redact(text)).toBe(expected);
+      expect(redactSecrets(text)).toBe(expected);
+    });
+
+    it.each([
+      ["an apostrophe inside the value", "password=don't-tell-anyone", "password=[secret]"],
+      ["a double quote inside the value", 'token=abc"def ghi', "token=[secret] ghi"],
+      ["an unterminated quoted value", 'token="abc123', "token=[secret]"],
+    ])("leaves no part of the value: %s", (_name, text, expected) => {
+      expect(redact(text)).toBe(expected);
+      expect(redactSecrets(text)).toBe(expected);
+    });
+
+    it("redacts a quoted value, quotes included, as before", () => {
+      for (const text of ['token="abc123def"', "token='abc123def'"]) {
+        expect(redact(text)).toBe("token=[secret]");
+        expect(redactSecrets(text)).toBe("token=[secret]");
+      }
+      expect(redactSecrets('{"token":"abc123def"}')).not.toContain("abc123def");
+    });
   });
 });
 
