@@ -302,4 +302,40 @@ describe("honoLogs", () => {
     expect(res.status).toBe(500);
     expect(seen[0]).toMatchObject({ path: "/boom", status: 500 });
   });
+
+  it("still records the request, with the route from routePath, when matchedRoutes throws", async () => {
+    const seen: RequestRecord[] = [];
+    const app = new Hono();
+    app.use(async (c, next) => {
+      Object.defineProperty(c.req, "matchedRoutes", {
+        get() {
+          throw new Error("matchedRoutes removed");
+        },
+      });
+      await next();
+    });
+    app.use(honoLogs({ request: (r) => void seen.push(r) }));
+    app.get("/users/:id", (c) => c.text("ok"));
+    expect((await app.request("/users/5?x=1")).status).toBe(200);
+    expect(seen.map((r) => [r.method, r.path, r.status])).toEqual([["GET", "/users/:id", 200]]);
+  });
+
+  it("records the request path when both route getters throw", async () => {
+    const seen: RequestRecord[] = [];
+    const app = new Hono();
+    app.use(async (c, next) => {
+      for (const key of ["matchedRoutes", "routePath"]) {
+        Object.defineProperty(c.req, key, {
+          get() {
+            throw new Error(`${key} removed`);
+          },
+        });
+      }
+      await next();
+    });
+    app.use(honoLogs({ request: (r) => void seen.push(r) }));
+    app.get("/users/:id", (c) => c.text("ok"));
+    await app.request("/users/5");
+    expect(seen.map((r) => r.path)).toEqual(["/users/5"]);
+  });
 });

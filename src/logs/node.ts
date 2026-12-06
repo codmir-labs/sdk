@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { format } from "node:util";
+import { matchedRoutePath } from "../hono/route";
 import { objectText } from "./redact";
 import type { LogBatch, LogMonitor, LogState, LogStore } from "./types";
 
@@ -223,7 +224,7 @@ export function expressLogs(monitor: RequestRecorder): (req: ExpressReq, res: Ex
 
 /** What {@link honoLogs} reads of Hono's context; `hono` itself is not imported, so an app without it still type-checks. */
 interface HonoContext {
-  req: { method: string; path: string; matchedRoutes: ReadonlyArray<{ path: string }>; header(name: string): string | undefined };
+  req: { method: string; path: string; matchedRoutes?: ReadonlyArray<{ path: string }>; routePath?: string; header(name: string): string | undefined };
   res: { status: number };
 }
 
@@ -237,12 +238,10 @@ export function honoLogs(monitor: RequestRecorder): (c: HonoContext, next: () =>
       status = c.res.status;
     } finally {
       try {
-        const matched = c.req.matchedRoutes;
-        const handler = matched.length > 0 ? matched[matched.length - 1].path : "";
         monitor.request({
           method: c.req.method,
-          // A path that ends in `*` is a middleware's (nothing else matched): the request's own path says more.
-          path: handler && !handler.endsWith("*") ? handler : pathOnly(c.req.path),
+          // No route, or a middleware's pattern (nothing else matched): the request's own path says more.
+          path: matchedRoutePath(c.req) ?? pathOnly(c.req.path),
           status,
           durationMs: performance.now() - started,
           userAgent: c.req.header("user-agent"),

@@ -131,6 +131,7 @@
 * **overseer:** a batch put back at page hide waits the retry backoff and the server's `Retry-After`. When the keepalive send at page hide got a 408, 429 or 5xx answer or failed on the network, its events were kept and sent again 1 s later whatever the server asked for, so a 429 was retried inside its rate window. They now wait as a failed normal send does (the backoff step, or `Retry-After` when that is longer), and still go out without waiting for a new event.
 * **client:** an app bundle that uses `CodmirClient` no longer carries all of zod (about 59 kB minified). The client imported its error class from the module that builds the zod schemas; `CodmirApiError` now lives in a module of its own, and `@codmir/sdk/types` and the root still export it, as the same class. `CodmirClient` alone is 5.4 kB minified; the root entry still holds zod because it exports `CreateTicketSchema` and `CreateAgentTaskSchema`.
 
+* **hono:** `codmirTracing` and `honoLogs` still name the route when Hono's `c.req.matchedRoutes` getter throws or is missing: they read `c.req.routePath` next and fall back to the URL path after that, and a throwing getter no longer loses the `honoLogs` request record. `hono/route` is not imported, because it exists only from Hono 4.8 and the peer range starts at 4.0.
 ## [1.0.2](https://github.com/codmir-labs/sdk/compare/v1.0.1...v1.0.2) (2026-05-10)
 
 

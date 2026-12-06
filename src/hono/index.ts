@@ -16,6 +16,7 @@
 
 import type { MiddlewareHandler } from "hono";
 import { flushInBackground } from "../overseer/flush-in-background";
+import { matchedRoutePath } from "./route";
 import { pathOf, traceServerRequest } from "../tracing/server";
 
 /**
@@ -41,10 +42,7 @@ export function codmirTracing(): MiddlewareHandler {
         return c.res;
       },
       () => {
-        // The last matched route is the handler; an earlier one is a middleware pattern like "/*".
-        const matched = c.req.matchedRoutes;
-        const handler = matched.length > 0 ? matched[matched.length - 1].path : undefined;
-        return handler && handler !== "/*" ? handler : undefined;
+        return matchedRoutePath(c.req);
       },
     );
     // On Workers the isolate may end with the response; waitUntil keeps it until the error and the transaction are sent.
