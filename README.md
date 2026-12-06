@@ -601,7 +601,7 @@ init({
   trackNavigation: true, // default true: navigation breadcrumbs for pushState, replaceState and popstate
   trackConsole: ['error', 'warn'], // default ['error', 'warn']: console breadcrumbs; true is the default, false is off
   trackInputs: false, // default false: ui.input breadcrumbs, never the value
-  captureConsoleErrors: false, // default false: console.error sent as an error-level message
+  captureConsoleErrors: false, // default false: console.error(err) sent as an error event, any other call as an error-level message
   tracesSampleRate: 0.2, // above 0 turns on pageload and navigation transactions
 });
 
@@ -2072,7 +2072,7 @@ Each framework's `init()` takes the core options plus its own:
 | --- | --- | --- |
 | `captureGlobalErrors` | `true` | Capture `window` `error` events |
 | `captureUnhandledRejections` | `true` | Capture `unhandledrejection` events |
-| `captureConsoleErrors` | `false` | Send each `console.error` as an error-level message |
+| `captureConsoleErrors` | `false` | Send each `console.error`: a call with an Error argument as an error event (sampled by `sampleRate`), any other call as an error-level message (sampled by `messageSampleRate`) |
 | `trackClicks` | `true` | `ui.click` breadcrumbs |
 | `trackInputs` | `false` | `ui.input` breadcrumbs: element and type, never the value |
 | `trackRequests` | `true` | `fetch` and XHR breadcrumbs, `http.client` spans and `traceparent` |
