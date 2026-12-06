@@ -581,8 +581,13 @@ x-overseer-key: osk_example
    its legacy key (its line or message had changed since) starts one new issue. The platform's own copy of the
    fingerprint, for events that carry none (an older SDK's), stays the old rule.
 
-   Set `event.fingerprint` in `beforeSend` to group your own way: it wins, and then no `legacyFingerprint` is sent. The
-   culprit is for display and is unchanged: the frame the fingerprint uses, printed `file:line`.
+   Set `event.fingerprint` in `beforeSend` to group your own way: it wins, and then no `legacyFingerprint` is sent. An
+   element equal to `"{{ default }}"` stands for the key above, so `["{{ default }}", tenant]` keeps one group per
+   error and splits each by tenant; a key made of that element alone is the default key and still carries
+   `legacyFingerprint`. `setFingerprint(['billing'])` sets a key for the client, or for the request when it is called
+   inside one (`setFingerprint(null)` clears it); a `fingerprint` in `captureException`'s second argument wins over
+   both, and `beforeSend` sees the result in `event.fingerprint` and can replace it. The culprit is for display and is
+   unchanged: the frame the fingerprint uses, printed `file:line`.
 7. **Delivery.** A 2xx ends it. A network error, a 5xx, 408 or 429 puts the batch back and retries after 1 s, 2 s,
    4 s ... up to 60 s, honouring `Retry-After`. Any other 4xx drops the batch, because sending it again cannot help.
 
@@ -601,7 +606,7 @@ init({
   trackNavigation: true, // default true: navigation breadcrumbs for pushState, replaceState and popstate
   trackConsole: ['error', 'warn'], // default ['error', 'warn']: console breadcrumbs; true is the default, false is off
   trackInputs: false, // default false: ui.input breadcrumbs, never the value
-  captureConsoleErrors: false, // default false: console.error sent as an error-level message
+  captureConsoleErrors: false, // default false: console.error(err) sent as an error event, any other call as an error-level message
   tracesSampleRate: 0.2, // above 0 turns on pageload and navigation transactions
 });
 
@@ -613,7 +618,7 @@ addBreadcrumb({ category: 'checkout', message: 'coupon applied' });
 | --- | --- |
 | Uncaught errors | `window` `error` events, captured with the file, line and column (`captureGlobalErrors`, default on) |
 | Unhandled rejections | `unhandledrejection` events (`captureUnhandledRejections`, default on) |
-| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
+| Click breadcrumbs | Tag, id, class and, for buttons and links, up to 50 characters of their text, with secrets scrubbed and an email address or a card number replaced by `[email]` or `[num]`. A button or link under a privacy marker sends no text, only `a.private`: see the warning under "Filtering noise" |
 | Request breadcrumbs | `fetch` and XHR: method, origin and path, status and duration; never the query string. The message names the path and the outcome: `GET /api/cart 500`, or `GET /api/cart failed` when no answer came back |
 | Navigation breadcrumbs | The first page (`/checkout`), then `pushState /checkout`, `replaceState /cart` and `popstate /`: the message names the page after the move, never its query; a fragment stays only when it is a route (`#/settings`, `#!/users/42`), see below |
 | Console breadcrumbs | `console.error` and `console.warn` by default (`trackConsole`; add `'info'`, `'log'` or `'debug'`): the arguments joined, secrets masked, cut to 200 characters. A message identical to the newest breadcrumb adds no new one and raises its `data.count` |
@@ -1914,6 +1919,8 @@ init({
 });
 ```
 
+`beforeSend(event, hint)` also gets a `hint`: `hint.originalException` is the value passed to `captureException` (absent for a message and for events the SDK builds itself), so `err.code` is in reach, and `hint.defaultFingerprint` is the group key the SDK sends when the event names none. `event.fingerprint` stays unset unless you or a capture context or `setFingerprint` set it. A hook that takes only `event` works as before. For example, `beforeSend(event, hint) { if ((hint.originalException as { code?: string })?.code === 'P2002') event.fingerprint = ['{{ default }}', 'unique-violation']; return event; }`.
+
 `beforeSend` gets copies of `user`, the breadcrumbs and `contexts`, so editing them never changes your own objects. If it throws, the event is dropped (never sent unscrubbed) and `onDropped` hears `before_send`. An async hook is awaited, and `flush()` and `close()` wait for it.
 
 #### Filtering noise
@@ -1941,7 +1948,8 @@ init({
 - **`beforeBreadcrumb(crumb, hint?)`** sees every breadcrumb before it is kept, automatic (clicks, requests, navigation, console) or added by `addBreadcrumb(crumb, hint)`. Return it, changed if you like, or `null` (or no return value) to drop it. It gets a copy. As with `beforeSend`, a throw, or a result that is not a breadcrumb object (a Promise, say), drops the breadcrumb and never reaches your app; `debug: true` logs it. `onDropped` is about events and does not hear about breadcrumbs.
 
 > [!WARNING]
-> Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, and a
+> Some fields are yours to keep out. Click breadcrumbs carry up to 50 characters of a button's or link's text, with an
+> email address or a card number replaced by `[email]` or `[num]`, and a
 > value under a harmless key in your `context` is sent as you wrote it, apart from what looks like a secret. Strip what
 > you must not send in `beforeSend`.
 >
@@ -1995,7 +2003,7 @@ Leave it off unless you serve that manifest.
 | `tracePropagationTargets` | `[]` | URLs, besides same-origin ones, that get a `traceparent` header |
 | `replaysSessionSampleRate` | `0` | Read by `startReplay()` |
 | `replaysOnErrorSampleRate` | `1` | Read by `startReplay()` |
-| `beforeSend` | keeps every event | `(event) => event \| null`, for errors and messages; `null` drops the event |
+| `beforeSend` | keeps every event | `(event, hint) => event \| null`, for errors and messages; `null` drops the event. `hint` is `{ originalException?, defaultFingerprint? }` |
 | `beforeSendTransaction` | keeps every transaction | `(transaction) => transaction \| null`; `null` drops it. See [Tracing](#tracing) |
 | `ignoreErrors` | `[]` | Strings (substrings) and RegExps; an error or message that matches is not sent. See [Filtering noise](#filtering-noise) |
 | `defaultIgnoreErrors` | `true` | The built-in entries: the cross-origin `Script error.` and `ResizeObserver loop…`. `false` turns them off |
@@ -2072,7 +2080,7 @@ Each framework's `init()` takes the core options plus its own:
 | --- | --- | --- |
 | `captureGlobalErrors` | `true` | Capture `window` `error` events |
 | `captureUnhandledRejections` | `true` | Capture `unhandledrejection` events |
-| `captureConsoleErrors` | `false` | Send each `console.error` as an error-level message |
+| `captureConsoleErrors` | `false` | Send each `console.error`: a call with an Error argument as an error event (sampled by `sampleRate`), any other call as an error-level message (sampled by `messageSampleRate`) |
 | `trackClicks` | `true` | `ui.click` breadcrumbs |
 | `trackInputs` | `false` | `ui.input` breadcrumbs: element and type, never the value |
 | `trackRequests` | `true` | `fetch` and XHR breadcrumbs, `http.client` spans and `traceparent` |
@@ -2670,7 +2678,7 @@ so one bug stays one issue across deploys, browsers and user input; two throw si
 routes, stay two. Too much in one issue: the frames are in your own code, so look at what the first three in-app frames
 share, and set `event.fingerprint` in `beforeSend` to split it. Too many issues: a frameless error groups by its message,
 so give it a stack or set `event.fingerprint`; a file whose name differs by more than a
-content hash or a path prefix is a different file; a minified build whose function names are mangled keys on the file and the message, so keep the names (esbuild `keepNames`, terser `keep_fnames` and `keep_classnames`). `event.fingerprint` set in `beforeSend` wins over the computed one.
+content hash or a path prefix is a different file; a minified build whose function names are mangled keys on the file and the message, so keep the names (esbuild `keepNames`, terser `keep_fnames` and `keep_classnames`). `event.fingerprint` set in `beforeSend` wins over the computed one. Put `"{{ default }}"` in it to extend the computed key instead of replacing it.
 
 </details>
 

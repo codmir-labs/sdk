@@ -245,6 +245,26 @@ export function sdkFingerprint(event: WireSourceEvent): string[] {
   return parts;
 }
 
+/** An element of an event's `fingerprint` that stands for the SDK's own key. */
+export const DEFAULT_FINGERPRINT_PLACEHOLDER = "{{ default }}";
+
+const isPlaceholder = (part: unknown): boolean => typeof part === "string" && part.trim() === DEFAULT_FINGERPRINT_PLACEHOLDER;
+
+/**
+ * The group key of an event, and whether it is the app's own. The one place that reads `event.fingerprint`, so the key
+ * that is sent and the one the repeat cap counts agree. No fingerprint is the default key ({@link sdkFingerprint});
+ * a `"{{ default }}"` element is replaced by the default key's parts; a key made only of that element is the default
+ * key and is not the app's own, so it still carries `legacyFingerprint`.
+ */
+export function resolveFingerprint(source: WireSourceEvent): { fingerprint: string[]; own: boolean } {
+  const listed = source.fingerprint?.length ? source.fingerprint : undefined;
+  if (!listed) return { fingerprint: sdkFingerprint(source), own: false };
+  if (!listed.some(isPlaceholder)) return { fingerprint: listed, own: true };
+  const fallback = sdkFingerprint(source);
+  if (listed.every(isPlaceholder)) return { fingerprint: fallback, own: false };
+  return { fingerprint: listed.flatMap((part) => (isPlaceholder(part) ? fallback : [part])), own: true };
+}
+
 /**
  * An `error` event becomes `{ type, event, group }`; any other type is returned untouched.
  *
@@ -256,13 +276,13 @@ export function sdkFingerprint(event: WireSourceEvent): string[] {
  *
  * The event's own `fingerprint[]` (set in `beforeSend`) wins over the computed one, as it always did, and then no
  * `legacyFingerprint` is sent: the app's key is the app's, and the issue it names has no earlier key to carry over.
+ * A `"{{ default }}"` element in it stands for the computed key's parts ({@link resolveFingerprint}).
  */
 export function toWireEvent<T extends { type: string }>(input: T): unknown {
   if (input.type !== "error") return input;
   const source = input as unknown as WireSourceEvent;
 
-  const own = source.fingerprint?.length ? source.fingerprint : undefined;
-  const fingerprint = own ?? sdkFingerprint(source);
+  const { fingerprint, own } = resolveFingerprint(source);
   const message = source.message ?? source.exception?.value;
   const topFrame = culpritFrame(source.exception);
   const { type: _type, ...rest } = source;

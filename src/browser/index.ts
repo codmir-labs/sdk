@@ -29,6 +29,7 @@ import {
   captureMessage as coreCaptureMessage,
   setUser as coreSetUser,
   setTags as coreSetTags,
+  setFingerprint as coreSetFingerprint,
   addBreadcrumb as coreAddBreadcrumb,
   flush as coreFlush,
   close as coreClose,
@@ -37,7 +38,9 @@ import {
 } from "../overseer/index";
 import { patch, Stops } from "../overseer/lifecycle";
 import { installPageErrors } from "../overseer/page-errors";
-import { installBrowserBreadcrumbs, consoleText, type BrowserBreadcrumbOptions } from "../overseer/browser-breadcrumbs";
+import { installBrowserBreadcrumbs, type BrowserBreadcrumbOptions } from "../overseer/browser-breadcrumbs";
+import { withHint } from "../overseer/capture-hint";
+import { consoleCallText, isErrorValue } from "../overseer/console-format";
 import { startBrowserTracing, type BrowserTracingOptions } from "../tracing/browser";
 
 // =============================================================================
@@ -104,7 +107,7 @@ export function init(config: BrowserConfig = {}): void {
   if (captureConsoleErrors) {
     stops.add(
       patch(console, "error", (originalError) => (...args: unknown[]) => {
-        coreCaptureMessage(consoleText(args), "error");
+        sendConsoleError(args);
         originalError.apply(console, args);
       }),
     );
@@ -124,6 +127,20 @@ export function init(config: BrowserConfig = {}): void {
 // =============================================================================
 // Helpers
 // =============================================================================
+
+/**
+ * One `console.error` call: an error event when an argument is an Error (the first one; the text of the whole call
+ * rides in `extra.arguments`), else an error-level message of the text the console prints.
+ */
+function sendConsoleError(args: unknown[]): void {
+  const text = consoleCallText(args);
+  const error = args.find(isErrorValue);
+  if (error) {
+    coreCaptureException(error, withHint({ extra: { arguments: text } }, { mechanism: { type: "console", handled: true }, level: "error" }));
+  } else {
+    coreCaptureMessage(text, "error");
+  }
+}
 
 /**
  * Ends what `init` started: the global handlers, the click and input listeners, the `console`, `fetch`, XHR and
@@ -147,6 +164,7 @@ export {
   coreCaptureMessage as captureMessage,
   coreSetUser as setUser,
   coreSetTags as setTags,
+  coreSetFingerprint as setFingerprint,
   coreAddBreadcrumb as addBreadcrumb,
   coreFlush as flush,
   getClient,
