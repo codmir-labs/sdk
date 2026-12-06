@@ -42,7 +42,9 @@ export function codmirTracing(): MiddlewareHandler {
         return c.res;
       },
       () => {
-        return matchedRoutePath(c.req);
+        // Only the catch-all middleware pattern "/*" is no route: a wildcard handler ("/assets/*") names its requests.
+        const pattern = matchedRoutePath(c.req);
+        return pattern && pattern !== "/*" ? pattern : undefined;
       },
     );
     // On Workers the isolate may end with the response; waitUntil keeps it until the error and the transaction are sent.

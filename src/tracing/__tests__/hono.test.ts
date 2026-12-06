@@ -127,4 +127,14 @@ describe("hono route name without the matchedRoutes getter", () => {
     await flush();
     expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /missing/7"]);
   });
+
+  it("names a wildcard handler's requests by its pattern", async () => {
+    startTracing(1);
+    const app = new Hono();
+    app.use(codmirTracing());
+    app.get("/assets/*", (c) => c.text("ok"));
+    expect((await app.request("/assets/a.js")).status).toBe(200);
+    await flush();
+    expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /assets/*"]);
+  });
 });

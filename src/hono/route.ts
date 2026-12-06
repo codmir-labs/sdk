@@ -3,7 +3,11 @@
  * not used: they exist from Hono 4.8 and the peer range starts at 4.0, so an import would fail on 4.0 to 4.7.
  */
 
-/** The request's route pattern (`/users/:id`), or `undefined` when only a middleware pattern (`/*`) or nothing matched. */
+/**
+ * The pattern of the last route the request matched (`/users/:id`), as Hono has it, or `undefined` when nothing matched
+ * or the pattern cannot be read. A middleware's pattern (`/*`) comes back too: each caller decides which patterns count
+ * as no route, because the transaction name and the request log differ on a wildcard handler like `/assets/*`.
+ */
 export function matchedRoutePath(req: unknown): string | undefined {
   const fromMatched = read(() => {
     const matched = (req as { matchedRoutes?: unknown }).matchedRoutes;
@@ -12,12 +16,10 @@ export function matchedRoutePath(req: unknown): string | undefined {
     const path: unknown = matched.length > 0 ? matched[matched.length - 1]?.path : "";
     return typeof path === "string" ? path : undefined;
   });
-  const path = fromMatched ?? read(() => {
+  return fromMatched ?? read(() => {
     const routePath = (req as { routePath?: unknown }).routePath;
     return typeof routePath === "string" ? routePath : undefined;
   });
-  // A pattern that ends in `*` is a middleware's: nothing more specific matched.
-  return path && !path.endsWith("*") ? path : undefined;
 }
 
 function read(get: () => string | undefined): string | undefined {

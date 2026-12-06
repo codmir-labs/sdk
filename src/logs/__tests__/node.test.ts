@@ -268,6 +268,15 @@ describe("expressLogs", () => {
 });
 
 describe("honoLogs", () => {
+  it("records the request path for a wildcard handler, not its pattern", async () => {
+    const seen: RequestRecord[] = [];
+    const app = new Hono();
+    app.use(honoLogs({ request: (r) => void seen.push(r) }));
+    app.get("/assets/*", (c) => c.text("ok"));
+    expect((await app.request("/assets/a.js")).status).toBe(200);
+    expect(seen.map((r) => [r.method, r.path, r.status])).toEqual([["GET", "/assets/a.js", 200]]);
+  });
+
   it("records the matched route, status and duration with the real library, never the query", async () => {
     const seen: RequestRecord[] = [];
     const app = new Hono();

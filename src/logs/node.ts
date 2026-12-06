@@ -238,10 +238,11 @@ export function honoLogs(monitor: RequestRecorder): (c: HonoContext, next: () =>
       status = c.res.status;
     } finally {
       try {
+        const pattern = matchedRoutePath(c.req);
         monitor.request({
           method: c.req.method,
-          // No route, or a middleware's pattern (nothing else matched): the request's own path says more.
-          path: matchedRoutePath(c.req) ?? pathOnly(c.req.path),
+          // A pattern that ends in `*` is a middleware's or a wildcard handler's: the request's own path says more.
+          path: pattern && !pattern.endsWith("*") ? pattern : pathOnly(c.req.path),
           status,
           durationMs: performance.now() - started,
           userAgent: c.req.header("user-agent"),
