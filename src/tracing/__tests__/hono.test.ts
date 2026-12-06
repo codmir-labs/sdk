@@ -113,6 +113,7 @@ describe("hono route name without the matchedRoutes getter", () => {
     app.use(codmirTracing());
     app.get("/users/:id", (c) => c.json({ id: c.req.param("id") }));
     const res = await app.request("/users/42");
+    await res.text(); // the transaction ends with the body
     await flush();
     return { status: res.status, names: sentTransactions(harness.calls()).map((t) => t.name) };
   }
@@ -129,7 +130,9 @@ describe("hono route name without the matchedRoutes getter", () => {
     startTracing(1);
     const app = new Hono();
     app.use(codmirTracing());
-    expect((await app.request("/missing/7")).status).toBe(404);
+    const res = await app.request("/missing/7");
+    expect(res.status).toBe(404);
+    await res.text();
     await flush();
     expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /missing/7"]);
   });
@@ -139,7 +142,9 @@ describe("hono route name without the matchedRoutes getter", () => {
     const app = new Hono();
     app.use(codmirTracing());
     app.get("/assets/*", (c) => c.text("ok"));
-    expect((await app.request("/assets/a.js")).status).toBe(200);
+    const res = await app.request("/assets/a.js");
+    expect(res.status).toBe(200);
+    await res.text();
     await flush();
     expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /assets/*"]);
   });
