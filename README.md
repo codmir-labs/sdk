@@ -1877,7 +1877,7 @@ CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
   `request.url` drop the query string and every fragment but a route one: a fragment that starts with `#/` or `#!/` (a hash
   router such as `createHashHistory` or Vue's hash mode) is kept up to its first `?`, `=` or `&` (`#/access_token=abc` becomes `#/access_token`, so a router that rewrites an OAuth redirect leaks nothing), and any other fragment
   (`#access_token=…`, `#id_token=…`, `#section-2`) is dropped. A secret-shaped path segment is masked, in the path and in a route
-  fragment, with the words the log text uses. Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
+  fragment, with the words the log text uses. A path parameter after a semicolon is cut, as the query is (`/cart;jsessionid=…` is sent as `/cart`, `/a;v=1/b` as `/a/b`). Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
   digits are `[hex]`, a run of 25 or more of `A-Za-z0-9_-+=` with a digit, a lower and an upper case letter is `[secret]`, and the segment after
   a one-time-link word (`reset`, `reset-password`, `password-reset`, `invite`, `invites`, `invitation`, `invitations`, `token`, `tokens`,
   `verify`, `verify-email`, `confirm`, `activate`, `magic`, `magic-link`, `unsubscribe`, in any case) is `[token]` when it is a UUID, has a digit or is
