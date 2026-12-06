@@ -1,7 +1,7 @@
 // Bundle size table of the README.
 //
 //   npm run build && node scripts/bundle-size.mjs --write    rewrites the block between the two markers of README.md
-//   npm run build && node scripts/bundle-size.mjs --check    exits 1 when a row is more than 0.2 kB off the measurement
+//   npm run build && node scripts/bundle-size.mjs --check    exits 1 when a row is more than 0.2 kB off the measurement (a gzip size: 1% of it, when that is more)
 //
 // Method: every entry of package.json `exports` (but ./package.json) is built from dist/ with esbuild, from a module
 // that re-exports everything the entry exports, so nothing is tree-shaken; the sizes are minified bytes and gzip level 9.
@@ -16,6 +16,9 @@ export const START = "<!-- bundle-size:start -->";
 export const END = "<!-- bundle-size:end -->";
 /** kB a README number may differ from the measurement, in either column. */
 export const TOLERANCE_KB = 0.2;
+/** A gzip size may also differ by this share of the measured size, when that is more: gzip output differs a little between
+ * zlib builds, while esbuild's minified output is the same everywhere. */
+export const GZIP_SHARE = 0.01;
 
 const root = new URL("../", import.meta.url);
 const CLI_ROW = "codmir-logs";
@@ -64,12 +67,12 @@ export function parseTable(readme) {
 export function compareRows(documented, measured, tolerance = TOLERANCE_KB) {
   const problems = [];
   const byEntry = new Map(documented.map((r) => [r.entry, r]));
-  const near = (a, b) => Math.round(Math.abs(a - b) * 10) <= Math.round(tolerance * 10);
+  const near = (a, b, share) => Math.round(Math.abs(a - b) * 10) <= Math.round(Math.max(tolerance, b * share) * 10);
   const columns = [
-    ["min", "minified"],
-    ["gz", "gzip"],
-    ["lazyMin", "minified lazy chunk"],
-    ["lazyGz", "gzip lazy chunk"],
+    ["min", "minified", 0],
+    ["gz", "gzip", GZIP_SHARE],
+    ["lazyMin", "minified lazy chunk", 0],
+    ["lazyGz", "gzip lazy chunk", GZIP_SHARE],
   ];
   for (const m of measured) {
     const d = byEntry.get(m.entry);
@@ -77,11 +80,11 @@ export function compareRows(documented, measured, tolerance = TOLERANCE_KB) {
       problems.push(`${m.entry}: the README has no row for this entry`);
       continue;
     }
-    for (const [key, name] of columns) {
+    for (const [key, name, share] of columns) {
       if (m[key] === undefined && d[key] === undefined) continue;
       if (m[key] === undefined) problems.push(`${m.entry}: the README gives a ${name} size of ${fmt(d[key])}, but the entry has none`);
       else if (d[key] === undefined) problems.push(`${m.entry}: the README gives no ${name} size, measured ${fmt(m[key])}`);
-      else if (!near(d[key], m[key])) problems.push(`${m.entry}: ${name} is ${fmt(d[key])} in the README, measured ${fmt(m[key])}`);
+      else if (!near(d[key], m[key], share)) problems.push(`${m.entry}: ${name} is ${fmt(d[key])} in the README, measured ${fmt(m[key])}`);
     }
   }
   const known = new Set(measured.map((m) => m.entry));
@@ -250,10 +253,10 @@ async function main(args) {
     if (process.env.GITHUB_ACTIONS === "true") {
       for (const p of problems) console.log(`::error title=Bundle size::${p.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
     }
-    console.error(`The README's bundle size table is off by more than ${TOLERANCE_KB} kB (or its rows differ):\n${problems.map((p) => `  ${p}`).join("\n")}\nRun npm run build, then node scripts/bundle-size.mjs --write.`);
+    console.error(`The README's bundle size table is off by more than ${TOLERANCE_KB} kB (a gzip size: ${GZIP_SHARE * 100}% of it, when that is more), or its rows differ:\n${problems.map((p) => `  ${p}`).join("\n")}\nRun npm run build, then node scripts/bundle-size.mjs --write.`);
     return 1;
   }
-  console.log(`bundle size table ok: ${measured.rows.length} rows within ${TOLERANCE_KB} kB`);
+  console.log(`bundle size table ok: ${measured.rows.length} rows within ${TOLERANCE_KB} kB (a gzip size: ${GZIP_SHARE * 100}%, when that is more)`);
   return 0;
 }
 

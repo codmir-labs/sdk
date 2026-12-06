@@ -74,6 +74,19 @@ describe("compareRows", () => {
     expect(gz[0]).toContain("gzip");
   });
 
+  it("lets a gzip size differ by 1% of a large entry, since gzip output differs between zlib builds", () => {
+    expect(compareRows(withRow("codmir-logs", { gz: 43.6 }), measured)).toEqual([]);
+    const off = compareRows(withRow("codmir-logs", { gz: 43.8 }), measured);
+    expect(off).toHaveLength(1);
+    expect(off[0]).toContain("gzip");
+  });
+
+  it("keeps a minified size to 0.2 kB, however large the entry", () => {
+    const problems = compareRows(withRow("codmir-logs", { min: 118.1 }), measured);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("minified");
+  });
+
   it("names every row that is off", () => {
     const documented = withRow("@codmir/sdk", { gz: 50 }).map((r) => (r.entry === "codmir-logs" ? { ...r, min: 1 } : r));
     const problems = compareRows(documented, measured);

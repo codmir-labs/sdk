@@ -32,7 +32,8 @@ jobs:
       - run: npm test
       - run: npm run test:agent-kit
       - run: npm run build
-      # The README's bundle size table stays within 0.2 kB of a measurement of the built entries.
+      # The README's bundle size table stays within 0.2 kB of a measurement of the built entries (a gzip
+      # size: 1% of it, when that is more).
       # Its gzip sizes come from Node's own zlib, which differs between Node versions, so the table
       # is written and checked on one of them.
       - run: npm run check:size
