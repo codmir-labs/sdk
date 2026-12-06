@@ -117,6 +117,18 @@ describe("the privacy replay was started with", () => {
     expect((await click('<a href="/x">Home</a>')).message).toBe("a");
   });
 
+  it("sends no text for a link inside a rich-text area while maskAllInputs is on", async () => {
+    replayStarts({ maskAllInputs: true });
+    const crumb = await click('<div contenteditable="true">see <a href="/x">my secret note</a></div>');
+    expect(crumb.message).toBe("a");
+    expect(JSON.stringify(crumb)).not.toContain("secret note");
+  });
+
+  it("sends the text of that link with maskAllInputs off and no other mask", async () => {
+    replayStarts({ maskAllInputs: false });
+    expect((await click('<div contenteditable="true">see <a href="/x">my note</a></div>')).message).toBe('a "my note"');
+  });
+
   it("skips an invalid selector, hides with the others and throws nothing", async () => {
     // "[data-x" alone is closed by the parser and so valid; "a]" is not, so closest() throws on it and the skip really runs.
     expect(() => document.body.closest("a]")).toThrow();
@@ -132,6 +144,10 @@ describe("the text that is sent", () => {
     const crumb = await click("<button>Copy token=abc123def456ghi</button>");
     expect(crumb.message).toContain("Copy token=[secret]");
     expect(rawBodies.join("")).not.toContain("abc123def456ghi");
+  });
+
+  it("keeps the closing quote of the text after a redacted value", async () => {
+    expect((await click("<button>Copy token=abc123def</button>")).message).toBe('button "Copy token=[secret]"');
   });
 
   it("replaces an email address with [email]", async () => {
