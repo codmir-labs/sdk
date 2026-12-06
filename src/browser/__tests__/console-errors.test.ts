@@ -121,6 +121,17 @@ describe("captureConsoleErrors", () => {
     expect(text.length).toBe(2001);
   });
 
+  it("cuts one large object to its own cap and keeps the arguments after it", async () => {
+    const events = await run(true, () => console.error("Upload failed:", { blob: "x".repeat(10_000) }, "after the object"));
+    expect(events).toHaveLength(1);
+    const text = events[0].event.message ?? "";
+    // `{"blob":"` is 9 characters of the 500 the object keeps, so 491 `x` remain, then the ellipsis.
+    expect(text).toBe(`Upload failed: {"blob":"${"x".repeat(491)}… after the object`);
+    expect(text).not.toContain("x".repeat(492));
+    expect(text.endsWith("after the object")).toBe(true);
+    expect(text.length).toBeLessThan(2000);
+  });
+
   it("passes the same arguments to the original console.error", async () => {
     const err = new Error("kept");
     const obj = { a: 1 };
