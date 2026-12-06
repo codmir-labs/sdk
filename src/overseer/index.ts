@@ -119,7 +119,7 @@ export interface OverseerConfig {
    */
   sampleRate?: number;
   /**
-   * Sample rate for message events (0-1): `captureMessage` and the browser's `captureConsoleErrors`. When set, it
+   * Sample rate for message events (0-1): `captureMessage` and the browser's `captureConsoleErrors` for a call with no Error argument (one with an Error is an error event, sampled by `sampleRate`). When set, it
    * replaces `sampleRate` for messages and errors keep `sampleRate`; unset, messages follow `sampleRate`.
    *
    * @example
