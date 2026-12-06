@@ -158,17 +158,8 @@ export interface CodmirError {
   statusCode?: number;
 }
 
-export class CodmirApiError extends Error {
-  constructor(
-    public code: string,
-    message: string,
-    public statusCode?: number,
-    public details?: Record<string, unknown>
-  ) {
-    super(message);
-    this.name = "CodmirApiError";
-  }
-}
+// Defined in its own module so the API client can import it without the zod schemas below.
+export { CodmirApiError } from "./api-error";
 
 // ============================================
 // Common Types
