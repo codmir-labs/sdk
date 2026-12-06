@@ -242,7 +242,10 @@ describe("a response whose body nobody finishes", () => {
     let backstop: unknown;
     globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
       const t = realSet(fn, ms, ...rest) as unknown as { unref?: () => void };
-      if (ms === STREAM_END_BACKSTOP_MS) (backstop = t, (t.unref = unref));
+      if (ms === STREAM_END_BACKSTOP_MS) {
+        backstop = t;
+        t.unref = unref;
+      }
       return t;
     }) as unknown as typeof setTimeout;
     globalThis.clearTimeout = ((t: Parameters<typeof clearTimeout>[0]) => {
