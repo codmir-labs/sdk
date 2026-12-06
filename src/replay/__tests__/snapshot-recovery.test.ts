@@ -254,14 +254,15 @@ describe("a lost segment is followed by a fresh full snapshot", () => {
 });
 
 describe("recovery is bounded", () => {
-  const unauthorized = () => new Response(JSON.stringify({ error: "Invalid key" }), { status: 401 });
+  // 400 drops the segment; 401, 403 and 404 stop the uploads instead (upload-refused.test.ts)
+  const rejected = () => new Response(JSON.stringify({ error: "Invalid segment" }), { status: 400 });
 
-  it("takes 3 recovery snapshots for a server answering 401, then none, and resumes at the next checkout", async () => {
+  it("takes 3 recovery snapshots for a server answering 400, then none, and resumes at the next checkout", async () => {
     const { recorder, snapshot } = await start({ maxSegmentEvents: 1000 });
-    respond = unauthorized;
+    respond = rejected;
     for (let i = 0; i < 12; i++) {
       click();
-      await tick(); // 12 ticks of 30 s, every segment answered 401
+      await tick(); // 12 ticks of 30 s, every segment answered 400
     }
     expect(snapshot).toHaveBeenCalledTimes(3);
     for (let i = 0; i < 4; i++) {
@@ -282,7 +283,7 @@ describe("recovery is bounded", () => {
     expect(snapshot).toHaveBeenCalledTimes(3); // the checkout is rrweb's own, not a recovery
 
     // a stored segment reset the count: a later single loss recovers at once
-    respond = unauthorized;
+    respond = rejected;
     click();
     await tick();
     expect(snapshot).toHaveBeenCalledTimes(4);

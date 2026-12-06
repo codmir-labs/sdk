@@ -8,7 +8,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { maskPathSecrets } from "../overseer/url-scrub";
 import { setContextStrategy, withActiveSpan } from "./context";
-import { requestScopeFrom, shareRequestScopeStore, withRequestScope, type RequestScope } from "../overseer/request-scope";
+import { rememberThrownScope, requestScopeFrom, shareRequestScopeStore, withRequestScope, type RequestScope } from "../overseer/request-scope";
 import { flushInBackground, isServerlessRuntime } from "../overseer/flush-in-background";
 import { startTransaction } from "./index";
 import type { Span, Transaction } from "./span";
@@ -42,6 +42,12 @@ export interface ServerRequestInfo {
   traceparent?: string | null;
   /** The request URL: errors captured while `fn` runs carry its origin and path, never its query. */
   url?: string | null;
+  /**
+   * The request's `Host` and `X-Forwarded-Proto` headers. A usable `host` gives the request its origin, whatever `url` says
+   * (a self-hosted Next server fills `url` with `http://localhost:PORT`); `protocol` falls back to the URL's own.
+   */
+  host?: string | null;
+  protocol?: string | null;
   /**
    * Send the transaction before the request's promise settles. Default: on a serverless runtime only (`VERCEL`,
    * `AWS_LAMBDA_FUNCTION_NAME`, `NETLIFY`, `K_SERVICE`, or a Next.js request with `waitUntil`); a long-running server
@@ -87,21 +93,21 @@ export async function traceServerRequest<T>(
 ): Promise<T> {
   installNodeTracingContext();
   const method = info.method.toUpperCase();
+  // One scope for the whole request, so the transaction ends with the tags the request set.
+  const scope = info.url ? requestScopeFrom({ url: info.url, method, host: info.host, protocol: info.protocol, preferHost: true }) : undefined;
+  const inScope = <R>(f: () => R): R => (scope ? withRequestScope(scope, f) : f());
+
   const tx = startTransaction({
     op: "http.server",
     name: `${method} ${info.route}`,
     traceparent: info.traceparent,
     data: { "http.request.method": method },
-    ...(info.url ? { request: { method, url: info.url.split(/[?#]/)[0] } } : {}),
+    ...(scope ? { request: { method, url: scope.url } } : {}),
   });
   const rename = (): void => {
     const route = resolveRoute?.();
     if (route) tx.name = `${method} ${route}`;
   };
-
-  // One scope for the whole request, so the transaction ends with the tags the request set.
-  const scope = info.url ? requestScopeFrom({ url: info.url, method }) : undefined;
-  const inScope = <R>(f: () => R): R => (scope ? withRequestScope(scope, f) : f());
 
   const flushAfter = async (): Promise<void> => {
     if (info.flushOnEnd ?? isServerlessRuntime()) await flushInBackground(2000);
@@ -111,6 +117,8 @@ export async function traceServerRequest<T>(
   try {
     result = await inScope(() => withActiveSpan(tx, () => fn(tx)));
   } catch (err) {
+    // Next calls its error hook with this same object, outside the scope: keep the user and tags the route set for it.
+    if (scope) rememberThrownScope(err, scope);
     inScope(() => {
       rename();
       const thrownStatus = statusOf(err);

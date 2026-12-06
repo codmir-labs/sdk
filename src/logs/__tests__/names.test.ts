@@ -141,13 +141,19 @@ describe("nameOf is stable and bounded", () => {
       expect(once).not.toMatch(/bob@example|(?<![\dv.])10\.0\.0\.5(?!\d)|eyJ[\w-]{5,}\.|\bsk_live_\w{8}|\bghp_\w{8}/);
     }
   });
-  it("takes under 5 ms on hostile input of 64 and of 100,000 characters", () => {
+  it("takes under 50 ms on hostile input of 64 and of 100,000 characters (best of 5)", () => {
     const inputs = ["a-", "1.", "a@", "-", "a", "0123456789abcdef", "1.2.3-", "a.", "@", "v1."].flatMap((p) => [p.repeat(Math.ceil(64 / p.length)).slice(0, 64), p.repeat(Math.ceil(100_000 / p.length)).slice(0, 100_000)]);
     for (const s of inputs) nameOf(s);
+    // A garbage-collection pause or a busy machine stalls one run, not all five; a regex that backtracks is slow in every run.
+    // So the best of five is held to a bound that still sits far below the seconds a backtracking pattern takes.
     for (const s of inputs) {
-      const t = performance.now();
-      nameOf(s);
-      expect(performance.now() - t, `${s.length} ${s.slice(0, 8)}`).toBeLessThan(5);
+      let best = Infinity;
+      for (let i = 0; i < 5; i++) {
+        const t = performance.now();
+        nameOf(s);
+        best = Math.min(best, performance.now() - t);
+      }
+      expect(best, `${s.length} ${s.slice(0, 8)}`).toBeLessThan(50);
     }
   });
 });

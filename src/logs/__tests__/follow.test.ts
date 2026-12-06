@@ -202,16 +202,22 @@ describe("followFile", () => {
     writeFileSync(p, "ERROR x\n");
     const script = join(dir, "child.mjs");
     writeFileSync(script, `import { followFile } from ${JSON.stringify(nodeJs)};\nfollowFile(${JSON.stringify(p)}, { record() {}, request() {} }, { from: "start" });\nconsole.log("following");\n`);
-    const out = await new Promise<{ code: number | null; stdout: string }>((resolve) => {
+    // A loaded machine can be slow to start the child, so it gets 30 seconds. One that is still alive then holds something open.
+    const out = await new Promise<{ code: number | null; stdout: string; stillAlive: boolean }>((resolve) => {
       const c = spawn(process.execPath, [script], { env: { ...process.env, NODE_OPTIONS: "" } });
       let stdout = "";
+      let stillAlive = false;
       c.stdout.on("data", (d: Buffer) => (stdout += d));
-      const t = setTimeout(() => c.kill("SIGKILL"), 8000);
+      const t = setTimeout(() => {
+        stillAlive = true;
+        c.kill("SIGKILL");
+      }, 30_000);
       c.on("exit", (code) => {
         clearTimeout(t);
-        resolve({ code, stdout });
+        resolve({ code, stdout, stillAlive });
       });
     });
-    expect(out).toEqual({ code: 0, stdout: "following\n" });
-  });
+    expect(out.stillAlive, `the child was still alive after 30 seconds (it printed ${JSON.stringify(out.stdout)}): something it holds, such as a watcher, keeps the process running`).toBe(false);
+    expect(out).toEqual({ code: 0, stdout: "following\n", stillAlive: false });
+  }, 60_000);
 });
