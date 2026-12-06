@@ -23,8 +23,8 @@ import {
   type FrameworkTaskStatus,
   type FrameworkResourceStatus,
   type FrameworkMetrics,
-  CodmirApiError,
 } from "./types";
+import { CodmirApiError } from "./api-error";
 
 // `www`, not the apex: the apex redirects, and `fetch` drops `Authorization` when a redirect leaves the host.
 const DEFAULT_BASE_URL = "https://www.codmir.com/api";
