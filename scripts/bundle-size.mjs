@@ -246,6 +246,10 @@ async function main(args) {
   }
   const problems = compareRows(parseTable(readme), measured.rows);
   if (problems.length > 0) {
+    // In GitHub Actions each problem is also an annotation, so a pull request shows which row is off.
+    if (process.env.GITHUB_ACTIONS === "true") {
+      for (const p of problems) console.log(`::error title=Bundle size::${p.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")}`);
+    }
     console.error(`The README's bundle size table is off by more than ${TOLERANCE_KB} kB (or its rows differ):\n${problems.map((p) => `  ${p}`).join("\n")}\nRun npm run build, then node scripts/bundle-size.mjs --write.`);
     return 1;
   }
