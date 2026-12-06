@@ -171,6 +171,14 @@ describe("the text that is sent", () => {
     }
   });
 
+  it("scans only the start of a huge text, and still catches an address inside the first 50 characters", async () => {
+    const text = `${"x ".repeat(15)}john@example.com${" y".repeat(50_000)}`;
+    expect(text.length).toBeGreaterThan(100_000);
+    const message = (await click(`<a href="/x">${text}</a>`)).message;
+    expect(message).toContain("[email]");
+    expect(message).not.toContain("@");
+  });
+
   it("keeps ordinary text and short numbers, and a private element still sends no text", async () => {
     expect((await click("<button>Save</button>")).message).toBe('button "Save"');
     expect((await click("<button>Order 1234</button>")).message).toBe('button "Order 1234"');

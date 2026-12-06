@@ -137,6 +137,9 @@ function classOf(el: Element): string {
   return el.getAttribute?.("class") ?? "";
 }
 
+/** How much of an element's text the redactor sees. */
+const MAX_CLICK_SCAN = 300;
+
 function getElementDescription(el: HTMLElement): string {
   let description = el.tagName.toLowerCase();
   const cls = classOf(el);
@@ -150,7 +153,8 @@ function getElementDescription(el: HTMLElement): string {
   // Add text content for buttons/links, unless the element or an ancestor is marked private
   if ((el.tagName === "BUTTON" || el.tagName === "A") && !isTextPrivate(el)) {
     // Redacted whole, then cut: an address or a number cut at the limit would keep its first part.
-    const text = redactPersonal(el.textContent?.trim() ?? "").slice(0, 50);
+    // An email address is at most 254 characters, so one that starts inside the first 50 is caught whole, and the patterns never scan more than 300.
+    const text = redactPersonal((el.textContent?.trim() ?? "").slice(0, MAX_CLICK_SCAN)).slice(0, 50);
     if (text) {
       description += ` "${text}"`;
     }
