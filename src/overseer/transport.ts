@@ -445,39 +445,41 @@ function withClippedExtra<T extends { type: string }>(event: T): T {
   return Object.keys(patch).length > 0 ? { ...event, ...patch } : event;
 }
 
+/** `event` with as few of its oldest breadcrumbs dropped as make it fit `budget`, or null when even none left does not fit. `size` is the event's wire size. */
+function dropBreadcrumbsToFit<T extends { type: string }>(event: T, size: number, budget: number): T | null {
+  if (size <= budget) return event;
+  const crumbs = (event as { breadcrumbs?: unknown[] }).breadcrumbs;
+  if (!Array.isArray(crumbs) || crumbs.length === 0) return null;
+  // Each breadcrumb is sized once; dropping one frees its bytes and one comma (none for the last one left).
+  let drop = 0;
+  while (drop < crumbs.length && size > budget) {
+    size -= utf8Bytes(safeStringify(crumbs[drop]) ?? "null") + (drop < crumbs.length - 1 ? 1 : 0);
+    drop++;
+  }
+  const fitted = withoutOldestBreadcrumbs(event, drop);
+  return fitted && wireEventBytes(fitted) <= budget ? fitted : null;
+}
+
 /**
  * A copy of `event` that takes at most `budget` bytes on the wire, or null when it does not fit however it is cut.
  * An event that already fits is returned as it is. Otherwise it is cut in this order, measured again after each step,
  * and the first cut that makes it fit is the last:
  * 1. the message and each exception value are clipped to {@link MAX_MESSAGE_CHARS} characters, as many as the server keeps;
- * 2. breadcrumbs are dropped, oldest first;
- * 3. each string in `extra` and in the app's contexts is clipped to {@link MAX_CLIPPED_STRING_CHARS} characters and each array to {@link MAX_CLIPPED_ARRAY_ITEMS} items.
+ * 2. when dropping breadcrumbs alone can make it fit, they are dropped, oldest first, only as far as needed;
+ * 3. otherwise each string in `extra` and in the app's contexts is clipped to {@link MAX_CLIPPED_STRING_CHARS} characters and each array to {@link MAX_CLIPPED_ARRAY_ITEMS} items,
+ *    with every breadcrumb still on the event, and then breadcrumbs are dropped, oldest first, only as far as still needed.
  * Every cut leaves a note of what was cut. The caller's event is not touched.
  */
 export function fitEventToBytes<T extends { type: string }>(event: T, budget: number): T | null {
-  let size = wireEventBytes(event);
+  const size = wireEventBytes(event);
   if (size <= budget) return event;
-  let current = withClippedMessage(event);
-  if (current !== event) {
-    size = wireEventBytes(current);
-    if (size <= budget) return current;
-  }
-  const crumbs = (current as { breadcrumbs?: unknown[] }).breadcrumbs;
-  if (Array.isArray(crumbs) && crumbs.length > 0) {
-    // Each breadcrumb is sized once; dropping one frees its bytes and one comma (none for the last one left).
-    let drop = 0;
-    while (drop < crumbs.length && size > budget) {
-      size -= utf8Bytes(safeStringify(crumbs[drop]) ?? "null") + (drop < crumbs.length - 1 ? 1 : 0);
-      drop++;
-    }
-    const fitted = withoutOldestBreadcrumbs(current, drop);
-    if (fitted) {
-      current = fitted;
-      if (wireEventBytes(current) <= budget) return current;
-    }
-  }
+  const current = withClippedMessage(event);
+  const clippedSize = current === event ? size : wireEventBytes(current);
+  if (clippedSize <= budget) return current;
+  const dropped = dropBreadcrumbsToFit(current, clippedSize, budget);
+  if (dropped) return dropped;
   const clipped = withClippedExtra(current);
-  return clipped !== current && wireEventBytes(clipped) <= budget ? clipped : null;
+  return clipped === current ? null : dropBreadcrumbsToFit(clipped, wireEventBytes(clipped), budget);
 }
 
 /** Delay before retry number `attempt` (0-based): 1s, 2s, 4s ... capped at {@link RETRY_MAX_MS}. */

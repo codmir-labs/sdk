@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverseerClient } from "../index";
-import { MAX_BATCH_BYTES, fitEventToBytes, toWireEvent } from "../transport";
+import { MAX_BATCH_BYTES, MAX_CLIPPED_STRING_CHARS, MAX_MESSAGE_CHARS, fitEventToBytes, toWireEvent } from "../transport";
 
 const SERVER_CAP = 262_144;
 
@@ -32,8 +32,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function client(onDropped = vi.fn()) {
-  const c = new OverseerClient({ clientKey: "osk_test", environment: "production", onDropped, rateLimit: false });
+function client(onDropped = vi.fn(), maxBreadcrumbs?: number) {
+  const c = new OverseerClient({ clientKey: "osk_test", environment: "production", onDropped, rateLimit: false, maxBreadcrumbs });
   c.init();
   return { c, onDropped };
 }
@@ -225,6 +225,33 @@ describe("one large value is clipped, not the whole event dropped", () => {
     expect(event.breadcrumbs).toHaveLength(3);
   });
 
+  it("sends an error with one 400,000-character string in extra clipped, with all 30 of its breadcrumbs", async () => {
+    const { c, onDropped } = client(vi.fn(), 30);
+    crumbs(c, 30, 50);
+    c.captureException(new Error("boom"), { extra: { page: "p".repeat(400_000) } });
+    expect(await c.flush()).toBe(true);
+
+    expect(bodies).toHaveLength(1);
+    expect(bytesOf(bodies[0])).toBeLessThanOrEqual(MAX_BATCH_BYTES);
+    const [{ event }] = sent();
+    expect(event.extra.page).toBe(`${"p".repeat(2000)}…[clipped 398000 chars]`);
+    expect(event.breadcrumbs).toHaveLength(30);
+    expect(onDropped).not.toHaveBeenCalled();
+  });
+
+  it("does not end a clipped string with half a surrogate pair, and sends valid UTF-8", async () => {
+    const { c } = client();
+    const text = "a".repeat(MAX_CLIPPED_STRING_CHARS - 1) + "😀" + "b".repeat(10);
+    c.captureException(new Error("boom"), { extra: { text, pad: "p".repeat(300_000) } });
+    expect(await c.flush()).toBe(true);
+
+    const value = sent()[0].event.extra.text as string;
+    const kept = value.slice(0, value.indexOf("…[clipped"));
+    expect(kept).toBe("a".repeat(MAX_CLIPPED_STRING_CHARS - 1));
+    expect(value).toBe(`${kept}…[clipped 12 chars]`);
+    expect(new TextDecoder().decode(new TextEncoder().encode(value))).not.toContain("\uFFFD");
+  });
+
   it("drops an event that cannot fit even clipped, once, as too_large", async () => {
     const { c, onDropped } = client();
     c.captureException(new Error("boom"), { extra: unfittableExtra() });
@@ -276,17 +303,49 @@ describe("fitEventToBytes", () => {
     expect(fitted.extra.text).toBe(text);
   });
 
-  it("clips extra and app contexts once no breadcrumb is left, and keeps the platform's contexts as they are", () => {
+  it("keeps every breadcrumb when clipping one large extra value is enough", () => {
+    const event = make({ breadcrumbs: Array.from({ length: 30 }, (_, i) => crumb(i)), extra: { text: "t".repeat(400_000) } });
+    const fitted = fitEventToBytes(event, MAX_BATCH_BYTES) as ReturnType<typeof make> & { extra: { text: string } };
+    expect(fitted.breadcrumbs).toEqual(event.breadcrumbs);
+    expect(fitted.extra.text).toBe(`${"t".repeat(2000)}…[clipped 398000 chars]`);
+    expect(wire(fitted)).toBeLessThanOrEqual(MAX_BATCH_BYTES);
+  });
+
+  it("drops only the oldest breadcrumbs, and leaves a small extra as it is, when breadcrumbs make the event large", () => {
+    const extra = { text: "t".repeat(1500), count: 3 };
+    const event = make({ breadcrumbs: Array.from({ length: 30 }, (_, i) => crumb(i)), extra });
+    const budget = wire(make({ breadcrumbs: Array.from({ length: 10 }, (_, i) => crumb(20 + i)), extra }));
+    const fitted = fitEventToBytes(event, budget) as ReturnType<typeof make> & { extra: unknown };
+    expect(fitted.breadcrumbs).toEqual(Array.from({ length: 10 }, (_, i) => crumb(20 + i)));
+    expect(fitted.extra).toEqual(extra);
+  });
+
+  it("returns an event that fits as it is, with a message longer than the clip limit kept whole", () => {
+    const event = make({ message: "m".repeat(MAX_MESSAGE_CHARS + 500), extra: { text: "t".repeat(5000) } });
+    const fitted = fitEventToBytes(event, wire(event)) as ReturnType<typeof make>;
+    expect(fitted).toBe(event);
+    expect(fitted.message).toHaveLength(MAX_MESSAGE_CHARS + 500);
+  });
+
+  it("clips the value of an exception cause, with a note, when the event is over budget", () => {
+    const event = make({ exception: { type: "Error", value: "short", causes: [{ type: "Error", value: "c".repeat(20_000) }] } });
+    const fitted = fitEventToBytes(event, 16_000) as ReturnType<typeof make> & { exception: { value: string; causes: Array<{ value: string }> } };
+    expect(fitted.exception.value).toBe("short");
+    expect(fitted.exception.causes[0].value).toBe(`${"c".repeat(MAX_MESSAGE_CHARS)}…[clipped 12000 chars]`);
+    expect(fitted.breadcrumbs).toHaveLength(3);
+  });
+
+  it("clips extra and app contexts, then drops breadcrumbs only as far as still needed, and keeps the platform's contexts as they are", () => {
     const event = make({
       extra: { nested: { deep: ["a".repeat(5000)] }, count: 3 },
       contexts: { app: { blob: "b".repeat(100_000) }, browser: { name: "z".repeat(3000) } },
     });
-    const fitted = fitEventToBytes(event, 20_000) as unknown as {
+    const fitted = fitEventToBytes(event, 10_000) as unknown as {
       extra: { nested: { deep: string[] }; count: number };
       contexts: { app: { blob: string }; browser: { name: string } };
       breadcrumbs: unknown[];
     };
-    expect(fitted.breadcrumbs).toHaveLength(0);
+    expect(fitted.breadcrumbs).toEqual([crumb(2)]);
     expect(fitted.extra.nested.deep[0]).toBe(`${"a".repeat(2000)}…[clipped 3000 chars]`);
     expect(fitted.extra.count).toBe(3);
     expect(fitted.contexts.app.blob).toBe(`${"b".repeat(2000)}…[clipped 98000 chars]`);
