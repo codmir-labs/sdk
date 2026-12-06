@@ -66,7 +66,7 @@ import {
   utf8Bytes,
   withoutOldestBreadcrumbs,
   wireEventBytes,
-  RETRY_MAX_MS,
+  RETRY_AFTER_MAX_MS,
   type WireSourceEvent,
 } from "./transport";
 
@@ -610,6 +610,8 @@ class OverseerClient {
   private sessionId: string | null = null;
   private patchRuntime: PatchRuntime | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Until when the server asked to be left alone (`Retry-After`); `flush()` and a page hide send nothing before then. */
+  private serverWaitUntil = 0;
   private retryAttempt = 0;
   // Answers of 2xx this client has had, to any request. A 5xx counts against a batch only while this goes up.
   private okSeq = 0;
@@ -736,6 +738,9 @@ class OverseerClient {
         environment: this.config.environment,
       });
     }
+
+    // A disabled client captures nothing, so it adds no page listener and fetches and applies no patch.
+    if (!this.config.enabled) return;
 
     this.unregisterHideFlush?.();
     this.unregisterHideFlush = onHideFlush(() => this.flushOnHide());
@@ -1252,6 +1257,9 @@ class OverseerClient {
 
   /** Sends everything queued: true when all of it was sent or refused, false when a batch is put back for a retry or `timeout` ms ran out first. */
   flush(timeout?: number): Promise<boolean> {
+    // The server asked to be left alone: nothing goes to it before the wait ends, and the retry timer sends then.
+    // A closed client has no timer left, so what it holds is reported, not kept.
+    if (this.waitingForServer()) return this.closed ? this.giveUpQueued() : Promise.resolve(false);
     // A send that has looked at the queue for the last time takes nothing more: an event queued after that needs a send of its own.
     if (!this.flushing || !this.flushOpen) {
       this.flushOpen = true;
@@ -1627,8 +1635,9 @@ class OverseerClient {
       }
 
       if (this.closed) {
-        // close() makes one last attempt; a failure then is final.
+        // close() makes one last attempt; a failure then is final, for the batch and for everything behind it.
         this.tellDropped(batch.length, 0, "closed", batch);
+        this.reportQueuedClosed();
         this.flushOpen = false;
         return false;
       }
@@ -1642,6 +1651,32 @@ class OverseerClient {
     }
     this.flushOpen = false;
     return !unconfigured;
+  }
+
+  /** Reports as `closed`, and removes, everything still waiting: pending batches and queue. */
+  private reportQueuedClosed(): void {
+    const rest: QueuedEvent[] = [];
+    for (const batch of this.pendingBatches) rest.push(...batch.events);
+    rest.push(...this.eventQueue);
+    this.pendingBatches = [];
+    this.eventQueue = [];
+    this.queuedBytes = 0;
+    if (rest.length > 0) {
+      this.log(`Closed with ${rest.length} event(s) unsent; dropping them`);
+      this.tellDropped(rest.length, 0, "closed", rest);
+    }
+  }
+
+  /** The server's wait is running: its `Retry-After` has not passed. */
+  private waitingForServer(): boolean {
+    return this.serverWaitUntil > Date.now();
+  }
+
+  /** The last send of a closed client, when the server asked for a wait: nothing is sent, and what is held is reported. */
+  private async giveUpQueued(): Promise<boolean> {
+    await this.settleHooks();
+    this.reportQueuedClosed();
+    return false;
   }
 
   /** The two halves of a batch, each a batch of its own with a fresh count. */
@@ -1763,11 +1798,15 @@ class OverseerClient {
   private scheduleRetry(retryAfterMs?: number): void {
     // close() makes one last attempt; a failure then is final, or a closed client would keep posting with backoff.
     if (this.closed) return;
-    const delay = Math.min(RETRY_MAX_MS, Math.max(retryDelayMs(this.retryAttempt), retryAfterMs ?? 0));
+    // The client's own backoff stops at RETRY_MAX_MS; a wait the server asked for is kept up to an hour.
+    const asked = Math.min(RETRY_AFTER_MAX_MS, retryAfterMs ?? 0);
+    const delay = Math.max(retryDelayMs(this.retryAttempt), asked);
+    this.serverWaitUntil = asked > 0 ? Date.now() + asked : 0;
     this.retryAttempt++;
     this.log(`Send failed; retrying in ${delay}ms (attempt ${this.retryAttempt})`);
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
+      this.serverWaitUntil = 0;
       this.flushQuietly();
     }, delay);
     // Do not keep a Node process alive just to retry telemetry.
@@ -1890,6 +1929,8 @@ class OverseerClient {
     // Nothing can be sent, but the page is going away: report what is queued now, not on a timer that may never fire.
     if (!this.config.dsn) return this.flushQuietly();
     if (typeof fetch !== "function") return;
+    // The server asked to be left alone. What waits stays queued, unreported, for the retry timer: a hidden tab can come back.
+    if (this.waitingForServer()) return;
     this.queuedBytes = 0;
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
@@ -1928,12 +1969,42 @@ class OverseerClient {
         n++;
       }
       if (n === 0) continue; // everything it looked at was unserializable and has been dropped
-      const body = this.body(this.eventQueue.slice(0, n));
+      let batch = this.eventQueue.slice(0, n);
+      let body = this.body(batch);
+      // An event that cannot fit the limit alone loses breadcrumbs, oldest first, as on the normal path, or is dropped
+      // when none are left to lose. Behind it the queue goes on.
+      const original = batch[0];
+      let fitted: QueuedEvent | undefined;
+      if (n === 1 && utf8Bytes(body) > KEEPALIVE_MAX_BYTES) {
+        const base = utf8Bytes(this.body([]));
+        // It keeps room for a small event right behind it, so one oversize event does not use the whole budget alone.
+        let behind = 0;
+        try {
+          behind = this.eventQueue.length > 1 ? base + wireEventBytes(this.eventQueue[1]) : 0;
+        } catch {
+          // the loop above drops it when it gets there
+        }
+        if (behind > KEEPALIVE_MAX_BYTES / 2) behind = 0;
+        fitted = (behind > 0 ? fitEventToBytes(original, KEEPALIVE_MAX_BYTES - base - behind) : null) ?? fitEventToBytes(original, KEEPALIVE_MAX_BYTES - base) ?? undefined;
+        if (!fitted) {
+          this.eventQueue.shift();
+          this.log("Event is over the keepalive limit with no breadcrumbs left; dropping it");
+          this.tellDropped(1, 0, "too_large", [original]);
+          continue;
+        }
+        batch = [fitted];
+        body = this.body(batch);
+      }
       // The SDK's keepalive budget is shared with the replay: a batch that does not fit stays queued, and the normal
-      // flush sends it, without keepalive, if the page lives.
+      // flush sends it, without keepalive, if the page lives. A trimmed event is kept in full until its request is made.
       const release = claimKeepalive(utf8Bytes(body));
       if (!release) break;
-      this.sendOnHide(this.eventQueue.splice(0, n), body, release);
+      this.eventQueue.splice(0, n);
+      if (fitted) {
+        const at = this.queuedAt.get(original);
+        if (at !== undefined) this.queuedAt.set(fitted, at);
+      }
+      this.sendOnHide(batch, body, release);
     }
     if (this.eventQueue.length > 0 || this.pendingBatches.length > 0) {
       this.queuedBytes = this.eventQueue.reduce((sum, event) => {
@@ -1956,7 +2027,12 @@ class OverseerClient {
         return;
       }
       // The batch was kept for another try: it waits the retry backoff, and the server's Retry-After, like a failed normal send.
-      if (this.closed || this.retryTimer) return;
+      if (this.closed) return;
+      if (this.retryTimer) {
+        if (!retryAfterMs) return;
+        clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
       if (this.flushTimer) {
         clearTimeout(this.flushTimer);
         this.flushTimer = null;
@@ -1969,10 +2045,22 @@ class OverseerClient {
       body,
       keepalive: true,
     })
-      .then((res) => {
-        if (res.ok) this.okSeq++;
-        else if (isRetryableStatus(res.status)) {
+      .then(async (res) => {
+        if (res.ok) {
+          this.okSeq++;
+          if (this.config.debug || this.config.onDropped) {
+            const dropped = await readDroppedEvents(res);
+            if (dropped.length > 0) {
+              this.log("Server dropped events:", dropped);
+              this.tellDropped(dropped.length, res.status, dropped[0]?.reason, dropped.map((d) => batch[d?.index]));
+            }
+          }
+        } else if (res.status === 413 || isRetryableStatus(res.status)) {
+          // A 413 is kept whole too: the normal send answers it by cutting the batch in half, then the event's breadcrumbs.
           failed(res.status, retryAfterMs(res));
+        } else {
+          this.log(`Server rejected a batch of ${batch.length} event(s) with ${res.status}; not retrying`);
+          this.tellDropped(batch.length, res.status, undefined, batch);
         }
       })
       .catch(() => failed())
@@ -1996,8 +2084,11 @@ class OverseerClient {
 
 /** The server's Retry-After, in ms, when it sent a usable one. */
 function retryAfterMs(res: Response): number | undefined {
-  const retryAfter = Number(res.headers?.get?.("retry-after"));
-  return Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined;
+  const raw = res.headers?.get?.("retry-after")?.trim();
+  if (!raw) return undefined;
+  // Whole seconds, or an HTTP date: its distance from now. A date already past, or anything else, is no wait.
+  const wait = /^\d+(\.\d+)?$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - Date.now();
+  return Number.isFinite(wait) && wait > 0 ? wait : undefined;
 }
 
 // =============================================================================

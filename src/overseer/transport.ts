@@ -29,6 +29,9 @@ export const MAX_QUEUE_BYTES = 5 * 1024 * 1024;
 /** Retry delay is `RETRY_BASE_MS * 2^attempt`, never more than `RETRY_MAX_MS`. */
 export const RETRY_BASE_MS = 1000;
 export const RETRY_MAX_MS = 60_000;
+
+/** The longest wait the server can ask for with `Retry-After`; the client's own backoff stays within {@link RETRY_MAX_MS}. */
+export const RETRY_AFTER_MAX_MS = 3_600_000;
 /** Answers of 5xx one batch may get before it is split in half, and before a single event is dropped as `retry_exhausted`. Network errors, timeouts, 408 and 429 are not counted. */
 export const MAX_SERVER_ERROR_ATTEMPTS = 5;
 /** An event still unsent after this long is dropped and reported to `onDropped` as `expired`. */
