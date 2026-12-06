@@ -32,6 +32,7 @@
 
 ### Bug Fixes
 
+* **replay:** a segment upload answered `401`, `403` or `404` (a revoked or forbidden key, or a server whose replay is switched off) now stops the session's uploads and its recording, as a `202` with `stored: false` does. Before, every later segment was uploaded and refused again.
 * **overseer:** a click breadcrumb no longer sends an email address or a card number from the text of a button or link: they are replaced by `[email]` and `[num]` before the text is cut to 50 characters. The rest of the text is kept, and an element under a privacy marker still sends no text.
 * **overseer, replay:** a captured message, and so a `captureConsoleErrors` capture, carries `request` (origin and path of the request in scope or the page, never the query) as an error does, and `tags.replay_id` with `contexts.replay` when a replay uploads on its own (session mode, or the window after an error). In on-error mode a message names no replay, because only an error uploads that buffer.
 * **overseer:** a secret-shaped segment of a URL path (a JWT, 21 or more hex digits, a random-looking run, or the segment after `reset`, `invite`, `verify`, `magic` and similar) is masked as `[jwt]`, `[hex]`, `[secret]` or `[token]` before any URL or path leaves the process: in breadcrumbs, span data, transaction names, `request.url`, the replay's page address, feedback and a hash route (`#/reset/<code>`); `/users/42` and `/docs/getting-started` are sent as before.
