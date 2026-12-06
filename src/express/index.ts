@@ -480,7 +480,7 @@ export function tracingHandler(): RequestMiddleware {
 
       // The route pattern, never the raw URL: `/users/:id` groups, `/users/42` would be one transaction per id.
       const routePath = typeof req.route?.path === "string" ? req.route.path : undefined;
-      tx.name = `${req.method} ${routePath ? `${req.baseUrl ?? ""}${routePath}` : maskPathSecrets(req.path || req.url)}`;
+      tx.name = `${req.method} ${routePath ? `${req.baseUrl ?? ""}${routePath}` : maskPathSecrets((req.path || req.url).split(/[?#]/)[0] || "/")}`;
       tx.setData("http.response.status_code", res.statusCode);
       tx.setStatus(res.statusCode >= 500 ? "error" : "ok");
       tx.end();

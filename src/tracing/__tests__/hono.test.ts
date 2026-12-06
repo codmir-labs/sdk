@@ -86,3 +86,55 @@ describe("hono on a runtime with an execution context", () => {
     expect((await app.request("/x")).status).toBe(500); // no execution context given: the getter throws
   });
 });
+
+describe("hono route name without the matchedRoutes getter", () => {
+  const harness = useTracingHarness();
+
+  /** Runs one request to /users/42 with the named getters of the request made to throw. */
+  async function nameWith(throwing: string[]): Promise<{ status: number; names: string[] }> {
+    startTracing(1);
+    const app = new Hono();
+    app.use(async (c, next) => {
+      for (const key of throwing) {
+        Object.defineProperty(c.req, key, {
+          get() {
+            throw new Error(`${key} removed`);
+          },
+        });
+      }
+      await next();
+    });
+    app.use(codmirTracing());
+    app.get("/users/:id", (c) => c.json({ id: c.req.param("id") }));
+    const res = await app.request("/users/42");
+    await flush();
+    return { status: res.status, names: sentTransactions(harness.calls()).map((t) => t.name) };
+  }
+
+  it("names the transaction by the route when matchedRoutes throws", async () => {
+    expect(await nameWith(["matchedRoutes"])).toEqual({ status: 200, names: ["GET /users/:id"] });
+  });
+
+  it("falls back to the URL path when matchedRoutes and routePath both throw", async () => {
+    expect(await nameWith(["matchedRoutes", "routePath"])).toEqual({ status: 200, names: ["GET /users/42"] });
+  });
+
+  it("names a middleware-only match by the URL path", async () => {
+    startTracing(1);
+    const app = new Hono();
+    app.use(codmirTracing());
+    expect((await app.request("/missing/7")).status).toBe(404);
+    await flush();
+    expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /missing/7"]);
+  });
+
+  it("names a wildcard handler's requests by its pattern", async () => {
+    startTracing(1);
+    const app = new Hono();
+    app.use(codmirTracing());
+    app.get("/assets/*", (c) => c.text("ok"));
+    expect((await app.request("/assets/a.js")).status).toBe(200);
+    await flush();
+    expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /assets/*"]);
+  });
+});

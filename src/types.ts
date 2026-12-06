@@ -453,8 +453,8 @@ export const CreateTicketSchema = z.object({
   status: z.enum(["open", "in_progress", "review", "done", "closed"]).optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional(),
   type: z.enum(["bug", "feature", "task", "improvement", "epic"]).optional(),
-  projectId: z.string().uuid(),
-  assigneeId: z.string().uuid().optional(),
+  projectId: z.string().min(1),
+  assigneeId: z.string().min(1).optional(),
   labels: z.array(z.string()).optional(),
   dueDate: z.string().datetime().optional(),
 });
@@ -472,5 +472,5 @@ export const CreateAgentTaskSchema = z.object({
   ]),
   prompt: z.string().min(1),
   context: z.record(z.unknown()).optional(),
-  projectId: z.string().uuid().optional(),
+  projectId: z.string().min(1).optional(),
 });
