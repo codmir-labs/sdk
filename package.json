@@ -283,6 +283,10 @@
   },
   "homepage": "https://codmir.com/docs/sdk",
   "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "dependencies": {
     "@rrweb/record": "2.2.0",
     "zod": "^3.23.8"
