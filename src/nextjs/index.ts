@@ -23,6 +23,7 @@ import {
   setUser as coreSetUser,
   setTag as coreSetTag,
   setTags as coreSetTags,
+  setFingerprint as coreSetFingerprint,
   addBreadcrumb as coreAddBreadcrumb,
   flush as coreFlush,
   close as coreClose,
@@ -400,6 +401,7 @@ export const captureMessage = coreCaptureMessage;
 export const setUser = coreSetUser;
 export const setTag = coreSetTag;
 export const setTags = coreSetTags;
+export const setFingerprint = coreSetFingerprint;
 export const addBreadcrumb = coreAddBreadcrumb;
 export const flush = coreFlush;
 
