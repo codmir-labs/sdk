@@ -17,6 +17,7 @@ serverTracingSuite("remix loader", {
     );
     try {
       const res = await loader({ request: new Request(`http://localhost${path}`, { headers }), params: { id: "42" } });
+      await res.text(); // a server reads the body; the transaction ends with it
       return { status: res.status };
     } catch (thrown) {
       return { thrown };
@@ -34,6 +35,7 @@ serverTracingSuite("remix request handler", {
     );
     try {
       const res = await handle(new Request(`http://localhost${path}`, { headers }));
+      await res.text(); // a server reads the body; the transaction ends with it
       return { status: res.status };
     } catch (thrown) {
       return { thrown };

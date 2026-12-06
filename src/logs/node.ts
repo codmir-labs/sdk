@@ -15,6 +15,8 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { format } from "node:util";
+import { matchedRoutePath } from "../hono/route";
+import { maskPathSecrets } from "../overseer/url-scrub";
 import { objectText } from "./redact";
 import type { LogBatch, LogMonitor, LogState, LogStore } from "./types";
 
@@ -180,9 +182,10 @@ export function fileStore(path: string): LogStore {
   };
 }
 
+/** The path without its query or fragment, its secret-shaped segments masked the way every URL path is. */
 const pathOnly = (url: string): string => {
   const cut = url.search(/[?#]/);
-  return cut >= 0 ? url.slice(0, cut) : url;
+  return maskPathSecrets(cut >= 0 ? url.slice(0, cut) : url);
 };
 
 interface ExpressReq {
@@ -223,7 +226,7 @@ export function expressLogs(monitor: RequestRecorder): (req: ExpressReq, res: Ex
 
 /** What {@link honoLogs} reads of Hono's context; `hono` itself is not imported, so an app without it still type-checks. */
 interface HonoContext {
-  req: { method: string; path: string; matchedRoutes: ReadonlyArray<{ path: string }>; header(name: string): string | undefined };
+  req: { method: string; path: string; matchedRoutes?: ReadonlyArray<{ path: string }>; routePath?: string; header(name: string): string | undefined };
   res: { status: number };
 }
 
@@ -237,12 +240,11 @@ export function honoLogs(monitor: RequestRecorder): (c: HonoContext, next: () =>
       status = c.res.status;
     } finally {
       try {
-        const matched = c.req.matchedRoutes;
-        const handler = matched.length > 0 ? matched[matched.length - 1].path : "";
+        const pattern = matchedRoutePath(c.req);
         monitor.request({
           method: c.req.method,
-          // A path that ends in `*` is a middleware's (nothing else matched): the request's own path says more.
-          path: handler && !handler.endsWith("*") ? handler : pathOnly(c.req.path),
+          // A pattern that ends in `*` is a middleware's or a wildcard handler's: the request's own path says more.
+          path: pattern && !pattern.endsWith("*") ? pattern : pathOnly(c.req.path),
           status,
           durationMs: performance.now() - started,
           userAgent: c.req.header("user-agent"),
