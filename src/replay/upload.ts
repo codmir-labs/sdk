@@ -173,6 +173,8 @@ const sleep = (ms: number) =>
 
 const isRetryable = (status: number) => status >= 500 || status === 408;
 const TOO_LARGE = 413;
+/** A revoked key, a forbidden key, or a server whose replay door is off: no later segment will be taken either. */
+const REFUSING_STATUSES: ReadonlySet<number> = new Set([401, 403, 404]);
 const RATE_LIMITED = 429;
 
 /**
@@ -208,7 +210,8 @@ export interface HideRun {
  * {@link RetryLater} with no delay. A request that does not answer in {@link UPLOAD_TIMEOUT_MS} is aborted and resolves
  * {@link RetryLater} at once, with no immediate retry (a server that hangs would hold the caller's slot another 30 s); a
  * `keepalive` request is never aborted. A 429 is not retried at once: it resolves {@link RetryLater} with the server's
- * `Retry-After` (60 s without one). A 413 is not retried and resolves `too_large` so the caller can split it; any other
+ * `Retry-After` (60 s without one). A 413 is not retried and resolves `too_large` so the caller can split it; a 401, 403 or 404 (a revoked or
+ * forbidden key, a replay door that is off) resolves `refused`, like a 202 `{ stored: false }`; any other
  * status drops the segment (`failed`). Never rejects.
  *
  * `hiding` is the pagehide path: no immediate retry, and the request takes `keepalive` while its body fits the SDK's one
@@ -256,6 +259,10 @@ export async function postSegment(
       }
       log(`segment ${body.segment} answered ${res.status}`);
       if (res.status === TOO_LARGE) return { kind: "too_large" };
+      if (REFUSING_STATUSES.has(res.status)) {
+        log(`the server answered ${res.status}: it takes no replay from this key, so uploads stop`);
+        return { kind: "refused" };
+      }
       if (res.status === RATE_LIMITED) {
         const header = res.headers?.get?.("Retry-After");
         return { kind: "rate_limited", delayMs: parseRetryAfter(header) ?? DEFAULT_RETRY_AFTER_MS };

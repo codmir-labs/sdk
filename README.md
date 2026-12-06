@@ -1528,8 +1528,9 @@ when `upload.debug` is on), and the rest of its list still applies.
   server still refuses with `413` is not retried: it is cut in two and each half is sent (the first under its own
   segment number, the second under the next free one of that replay, with the error ids), down to one event, which is
   dropped.
-- If the server answers that it stored nothing (`202` with `stored: false`), the recorder stops uploading for the
-  rest of the session.
+- If the server answers that it stored nothing (`202` with `stored: false`), or refuses the key or the address of
+  a segment upload (`401`, `403` or `404`: a revoked or forbidden key, or a server whose replay is switched off), the
+  recorder stops uploading and recording for the rest of the session. Other statuses drop or retry one segment as before.
 - `createReplayRecorder(config)` gives you a `ReplayRecorder` without the client wiring: with no `upload` target it
   only calls your `onSegment` handler.
 
