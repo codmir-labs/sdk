@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+  version: string;
   exports: Record<string, unknown>;
   files: string[];
   peerDependencies?: Record<string, string>;
@@ -54,13 +55,14 @@ describe("@codmir/sdk package exports", () => {
   });
 
   it("exports ./package.json, so an app can read the SDK version at runtime", () => {
-    expect(pkg.exports["./package.json"]).toBe("./package.json");
     const require = createRequire(import.meta.url);
     const resolved = require.resolve("@codmir/sdk/package.json");
     expect(resolved).toBe(fileURLToPath(new URL("../../package.json", import.meta.url)));
     const read = require("@codmir/sdk/package.json") as { name: string; version: string };
     expect(read.name).toBe("@codmir/sdk");
     expect(read.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(read.version).toBe(pkg.version);
+    expect(pkg.exports["./package.json"]).toBe("./package.json");
   });
 
   it("points every export at dist output", () => {
