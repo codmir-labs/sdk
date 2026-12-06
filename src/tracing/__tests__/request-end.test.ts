@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Codmir from "../../express/index";
 import { withCodmirTracing } from "../../nextjs/server";
 import { captureException, close, flush, init, setUser, type OverseerEvent } from "../../overseer/index";
+import { STREAM_END_BACKSTOP_MS } from "../server";
 import { sentTransactions, type FetchCall } from "./helpers";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -158,5 +159,101 @@ describe("a streamed response", () => {
     await (await handler(new Request("https://app.example.test/api/stream"))).text();
     expect(events[0].user).toMatchObject({ id: "alice" });
     expect(events[0].request?.url).toBe("https://app.example.test/api/stream");
+  });
+});
+
+describe("a response whose body nobody finishes", () => {
+  const url = "https://app.example.test/api/stream";
+  /** A handler that sets a user, then captures from work that resumes only when `release` is called. */
+  function withLateCapture(method: string) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const response = new Response(slowBody(3, 1));
+    const handler = withCodmirTracing(
+      async () => {
+        setUser({ id: "alice" });
+        void gate.then(() => captureException(new Error("late")));
+        return response;
+      },
+      { route: "/api/stream" },
+    );
+    return { response, release, run: () => handler(new Request(url, { method })) };
+  }
+
+  it("a HEAD request ends at once and returns the handler's own Response", async () => {
+    const { response, release, run } = withLateCapture("HEAD");
+    const res = await run();
+    expect(res).toBe(response);
+    expect(await transactions()).toHaveLength(1);
+    release();
+    await sleep(10);
+    expect(events.find((e) => e.message === "late")!.user).toBeUndefined();
+  });
+
+  it("a HEAD request in any case ends at once", async () => {
+    const handler = withCodmirTracing(async () => new Response(slowBody(3, 1)), { route: "/api/stream" });
+    await handler(new Request(url, { method: "head" }));
+    expect(await transactions()).toHaveLength(1);
+  });
+
+  describe("with fake timers", () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+    afterEach(() => vi.useRealTimers());
+
+    it("ends the transaction and the scope after the bound and marks it timed out", async () => {
+      const { release, run } = withLateCapture("GET");
+      await run();
+      await vi.advanceTimersByTimeAsync(STREAM_END_BACKSTOP_MS - 1000);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events.find((e) => e.message === "late")!.user).toMatchObject({ id: "alice" });
+      await vi.advanceTimersByTimeAsync(1000);
+      vi.useRealTimers();
+      const txs = await transactions();
+      expect(txs).toHaveLength(1);
+      expect(txs[0].tags).toMatchObject({ "codmir.stream_timed_out": "true" });
+    });
+
+    it("a capture after the bound carries no request user", async () => {
+      const { release, run } = withLateCapture("GET");
+      await run();
+      await vi.advanceTimersByTimeAsync(STREAM_END_BACKSTOP_MS);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(events.find((e) => e.message === "late")!.user).toBeUndefined();
+    });
+
+    it("a read before the bound ends it normally, and stays unmarked after the bound", async () => {
+      const res = await withCodmirTracing(async () => new Response("done"), { route: "/api/stream" })(new Request(url));
+      await res.text();
+      await vi.advanceTimersByTimeAsync(STREAM_END_BACKSTOP_MS);
+      vi.useRealTimers();
+      const txs = await transactions();
+      expect(txs).toHaveLength(1);
+      expect(txs[0].tags?.["codmir.stream_timed_out"]).toBeUndefined();
+    });
+  });
+
+  it("unrefs the backstop timer when the runtime has unref, and clears it when the body ends", async () => {
+    const unref = vi.fn();
+    const clear = vi.fn();
+    const realSet = globalThis.setTimeout;
+    const realClear = globalThis.clearTimeout;
+    let backstop: unknown;
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      const t = realSet(fn, ms, ...rest) as unknown as { unref?: () => void };
+      if (ms === STREAM_END_BACKSTOP_MS) (backstop = t, (t.unref = unref));
+      return t;
+    }) as unknown as typeof setTimeout;
+    globalThis.clearTimeout = ((t: Parameters<typeof clearTimeout>[0]) => (t === backstop && clear(), realClear(t))) as typeof clearTimeout;
+    try {
+      const res = await withCodmirTracing(async () => new Response("x"), { route: "/api/stream" })(new Request(url));
+      expect(unref).toHaveBeenCalledTimes(1);
+      await res.text();
+      expect(clear).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.setTimeout = realSet;
+      globalThis.clearTimeout = realClear;
+    }
   });
 });
