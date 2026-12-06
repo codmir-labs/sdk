@@ -9,11 +9,11 @@ and a session replay" check; the browser recorder is covered by [`../fullstack-b
 ```bash
 npm run build                                   # repo root: the example uses the built dist
 cd examples/node-smoke && npm install
-CODMIR_DSN=https://<your host>/api/overseer CODMIR_KEY=<project key> npm run smoke
+CODMIR_DSN=https://www.codmir.com/api/v1/overseer CODMIR_KEY=<project key> npm run smoke
 ```
 
 - `CODMIR_DSN` (alias `CODMIR_ENDPOINT`): the same base the browser snippet uses; the SDK adds `/ingest` and `/replay`.
-- `CODMIR_KEY` (alias `CODMIR_CLIENT_KEY`): the project key, **Settings > Codmir SDK**. Only its last 4 characters are printed.
+- `CODMIR_KEY` (alias `CODMIR_CLIENT_KEY`): the project key, **Settings > Integrations > Codmir SDK**. Only its last 4 characters are printed.
 
 One line per item: kind, HTTP status, the id sent (event id, trace id, replay id) and the server's answer. Exit code 0
 when all three are accepted, 1 when any is not (non-2xx, reported as dropped, or never sent).

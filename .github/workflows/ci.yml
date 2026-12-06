@@ -32,6 +32,8 @@ jobs:
       - run: npm test
       - run: npm run test:agent-kit
       - run: npm run build
+      # The README's bundle size table stays within 0.2 kB of a measurement of the built entries.
+      - run: npm run check:size
       - run: npm run check:dist
       # The dist cases in root-entry.test.ts skip without a build, so run them after one.
       - run: npx vitest run src/__tests__/root-entry.test.ts

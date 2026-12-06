@@ -39,7 +39,7 @@
 
 Official TypeScript/JavaScript SDK for the [Codmir](https://codmir.com) platform: error tracking, tracing and session
 replay for browsers, Node.js, Next.js, Express, Hono, Remix and React Native, plus bug reporting, a setup check and the
-Codmir API client. One package, sixteen entry points, nothing loaded that you do not import.
+Codmir API client. One package, 20 entry points, nothing loaded that you do not import.
 
 ```bash
 npm install @codmir/sdk
@@ -159,7 +159,7 @@ ES module and CommonJS builds with type declarations for every entry point, and 
 npm install @codmir/sdk
 ```
 
-**2. Initialise once, as early as possible.** Your project's client key is under **Settings > Codmir SDK** in Codmir.
+**2. Initialise once, as early as possible.** Your project's client key is under **Settings > Integrations > Codmir SDK** in Codmir.
 In a browser app:
 
 ```ts
@@ -2562,27 +2562,40 @@ other API types are still here.
 
 ## Bundle size
 
+<!-- bundle-size:start -->
 Measured on this repo after version 2.2.0: each built entry bundled with esbuild 0.27.7 (`--bundle --minify
---format=esm --platform=browser --splitting`) from a module that re-exports everything the entry exports, so nothing
-is tree-shaken, then compressed with gzip level 9. Importing less can only make it smaller.
+--format=esm --platform=browser --splitting`; `/logs/node`, `/express`, `/hono`, `/nextjs/server`, `/remix/server` and
+`codmir-logs`, which are Node-only, with `--platform=node`, and `hono` left out) from a module that re-exports
+everything the entry exports, so nothing is tree-shaken, then compressed with gzip level 9, each file on its own.
+Importing less can only make it smaller.
 
 | Entry | Minified | Minified + gzip |
 | --- | --- | --- |
-| `@codmir/sdk/overseer` | 21.7 kB | 7.7 kB |
-| `@codmir/sdk/react-native` | 22.5 kB | 8.1 kB |
-| `@codmir/sdk/nextjs` | 23.6 kB | 8.4 kB |
-| `@codmir/sdk/tracing` | 28.8 kB | 10.1 kB |
-| `@codmir/sdk/browser` | 35.1 kB | 12.3 kB |
-| `@codmir/sdk/replay` | 29.8 kB, plus 75.7 kB for rrweb | 10.4 kB, plus 23.4 kB for rrweb |
-| `@codmir/sdk/logs` | 19.3 kB | 8.4 kB |
-| `@codmir/sdk/logs/node` | 19.6 kB | 8.6 kB, with the line parsers and the redaction they use |
-| `@codmir/sdk/logs/parse` | 12.2 kB | 5.4 kB |
-| `@codmir/sdk/feedback` | 7.7 kB | 3.2 kB, with the URL helpers it shares with tracing and the SDK version |
-| `@codmir/sdk` | 135.2 kB, 59.5 kB of it zod | 39.8 kB |
-| `codmir-logs` (the command, a Node program, not a page's bundle) | 46.6 kB | 19.5 kB |
+| `@codmir/sdk` | 139.7 kB, 59.5 kB of it zod | 41.1 kB |
+| `@codmir/sdk/client` | 5.3 kB | 1.8 kB |
+| `@codmir/sdk/types` | 60.4 kB, 59.4 kB of it zod | 14.4 kB |
+| `@codmir/sdk/overseer` | 72.2 kB | 24.7 kB |
+| `@codmir/sdk/tracing` | 80.6 kB | 27.4 kB |
+| `@codmir/sdk/nextjs` | 85.9 kB | 29.5 kB |
+| `@codmir/sdk/nextjs/server` | 79.1 kB | 27.1 kB |
+| `@codmir/sdk/react-native` | 74.4 kB | 25.6 kB |
+| `@codmir/sdk/browser` | 91.6 kB | 31.4 kB |
+| `@codmir/sdk/replay` | 109.9 kB, plus 75.7 kB for rrweb | 36.4 kB, plus 23.4 kB for rrweb |
+| `@codmir/sdk/logs` | 23.8 kB, plus 64.4 kB for its lazy chunks | 10.5 kB, plus 21.7 kB for its lazy chunks |
+| `@codmir/sdk/logs/node` | 23.0 kB | 10.0 kB, with the line parsers and the redaction they use |
+| `@codmir/sdk/logs/parse` | 13.6 kB | 6.1 kB |
+| `@codmir/sdk/express` | 83.6 kB | 28.6 kB |
+| `@codmir/sdk/hono` | 79.4 kB | 27.2 kB |
+| `@codmir/sdk/remix` | 85.2 kB | 29.0 kB |
+| `@codmir/sdk/remix/server` | 79.0 kB | 27.1 kB |
+| `@codmir/sdk/verify` | 76.1 kB | 26.1 kB |
+| `@codmir/sdk/feedback` | 8.9 kB | 3.8 kB, with the URL helpers it shares with tracing and the SDK version |
+| `@codmir/sdk/report` | 3.2 kB | 1.5 kB |
+| `codmir-logs` (the command, a Node program, not a page's bundle) | 117.8 kB | 43.3 kB |
 
 The root's number holds zod only because it exports the two schemas, `CreateTicketSchema` and `CreateAgentTaskSchema`; an app
 that imports `CodmirClient` alone gets 5.4 kB minified (1.8 kB gzip), with no zod.
+<!-- bundle-size:end -->
 
 rrweb is a separate chunk that loads only when `startReplay()` decides to record. The log monitor loads the error client
 only when `cloud` is on.
