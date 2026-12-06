@@ -2810,7 +2810,7 @@ A push or a merge to `main` runs the CI checks and never releases. A maintainer 
 Actions, run the **CI** workflow on `main` (**Run workflow**, or `gh workflow run ci.yml --ref main`). Once the build
 matrix passes, the release job runs semantic-release. It takes the next version from the conventional commits since
 the last `v*` tag, updates `CHANGELOG.md` and `package.json`, tags the release, publishes it to npm and creates a
-GitHub release. Releases go through that workflow and nothing else: no script of this repository publishes to npm.
+GitHub release. Releases go through that workflow and nothing else: no script of this repository publishes to npm. The package sets `publishConfig.provenance`, so the release carries a provenance attestation; a publish run outside GitHub Actions needs `--provenance=false`.
 
 The release refuses any version that is not above the npm `latest` of `@codmir/sdk`, prereleases included. The check
 is [`.github/release/no-downgrade.cjs`](.github/release/no-downgrade.cjs), a semantic-release plugin listed in the

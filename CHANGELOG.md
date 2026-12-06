@@ -139,8 +139,12 @@
 * **overseer:** a client with `enabled: false` no longer fetches the self-healing patch manifest or applies remote patches, and adds no `pagehide` or `visibilitychange` listener: `init` starts nothing for it, and `close()` still works.
 * **package:** `./package.json` is exported, so `require.resolve("@codmir/sdk/package.json")` and `import pkg from "@codmir/sdk/package.json"` work and an app or a bundler can read the SDK version at runtime. They threw `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 * **types:** `CreateTicketSchema` and `CreateAgentTaskSchema` take the platform's own ids. `projectId` and `assigneeId` had to be UUIDs, so a real project or user id (a cuid such as `cjld2cjxh0000qzrmn831i7rn`) failed with `Invalid uuid`; they now take any non-empty string.
-
 * **hono:** `codmirTracing` and `honoLogs` still name the route when Hono's `c.req.matchedRoutes` getter throws or is missing: they read `c.req.routePath` next and fall back to the URL path after that, and a throwing getter no longer loses the `honoLogs` request record. `hono/route` is not imported, because it exists only from Hono 4.8 and the peer range starts at 4.0.
+
+### Build
+
+* **release:** `@codmir/sdk` is published to npm with a provenance attestation, made from the release job's GitHub Actions identity, so each version links to the commit and workflow run that built it. A `npm publish` run by hand outside GitHub Actions needs `--provenance=false`.
+
 ## [1.0.2](https://github.com/codmir-labs/sdk/compare/v1.0.1...v1.0.2) (2026-05-10)
 
 
