@@ -9,6 +9,34 @@ const HEX32 = "abcdef0123456789abcdef0123456789";
 const JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r";
 const RANDOM = "Zx8Kq2Lm9Pa4Rt7Vw1Yb3Nc5Hd6Jf0Gs";
 
+describe("a path parameter after a semicolon", () => {
+  it("is cut like the query, in scrubUrl and maskPathSecrets", () => {
+    expect(scrubUrl("https://shop.example.com/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D?x=1")).toBe("https://shop.example.com/cart");
+    expect(scrubUrl("https://shop.example.com/a;v=1/b")).toBe("https://shop.example.com/a/b");
+    expect(maskPathSecrets("/a;v=1/b;w=2/c")).toBe("/a/b/c");
+    expect(maskPathSecrets("/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D")).toBe("/cart");
+    expect(scrubUrl("/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D?x=1")).toBe("/cart");
+  });
+  it("cuts at the first semicolon when a segment has two parameters", () => {
+    expect(scrubUrl("https://shop.example.com/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D;lang=en/items")).toBe("https://shop.example.com/cart/items");
+  });
+
+  it("leaves a URL without a semicolon, and a semicolon in the query, as they were", () => {
+    expect(scrubUrl("https://shop.example.com/a/b/c")).toBe("https://shop.example.com/a/b/c");
+    expect(scrubUrl("https://shop.example.com/a?x=1;y=2")).toBe("https://shop.example.com/a");
+    expect(scrubUrl("https://shop.example.com/a?x=1;y=2")).not.toContain("x=");
+  });
+
+  it("is cut before the one-time-link rule reads the segment", () => {
+    expect(maskPathSecrets("/invite;x=1/X7K2P9")).toBe("/invite/[token]");
+    expect(maskPathSecrets("/invite/X7K2P9;jsessionid=1")).toBe("/invite/[token]");
+  });
+
+  it("is cut in a URL that cannot be parsed too", () => {
+    expect(scrubUrl("http://[bad/cart;jsessionid=1A2B3C4D5E6F7A8B9C0D?x=1")).not.toContain("jsessionid");
+  });
+});
+
 describe("maskPathSecrets", () => {
   it("a segment after /reset/ is masked, the rest of the path stays", () => {
     expect(maskPathSecrets(`/reset/${HEX32}`)).toBe("/reset/[hex]");

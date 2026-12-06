@@ -686,7 +686,10 @@ route handler, and a request's user, tags and active span are seen by every copy
 module.exports = { serverExternalPackages: ['@codmir/sdk'] };
 ```
 
-Each server error carries `request.url` (origin from `Host` and `X-Forwarded-Proto`, path without its query),
+Each server error carries `request.url` (origin from `Host` and `X-Forwarded-Proto`, path without its query; `withCodmirTracing`,
+`withCodmirMiddleware` and `captureRequestError` take the origin the same way, because a self-hosted Next server gives a
+request the URL `http://localhost:PORT/...`. Without a usable `Host` the URL's own origin stays, and without
+`X-Forwarded-Proto` its own protocol),
 `request.method`, and the route as `routerKind`, `routePath`, `routeType` and `route`. No header is sent.
 
 A route handler, server action or server component you did not wrap has no request scope of its own, and on a Node.js
@@ -925,7 +928,7 @@ Which handlers run in a request scope that survives `await` without you doing an
 | Hono `codmirTracing()` | yes | yes |
 | Next.js `withCodmirTracing`, `withCodmirMiddleware` from `/nextjs/server` | yes | yes |
 | Remix `withCodmirTracing`, `withCodmirRequestHandler` from `/remix/server` | yes | yes |
-| Next.js `captureRequestError`, `captureRouterError` | only around the capture itself | no: there is no user of the request |
+| Next.js `captureRequestError`, `captureRouterError` | only around the capture itself | no, but an error thrown in a `withCodmirTracing` route arrives with the user and tags the route set (the same error object); any other error has no user of the request |
 | Next.js: a route handler, server action or server component you did not wrap, on a Node.js server | its own: `init` gives one to every `node:http` and `node:https` request | yes, for the whole request; a setter outside any request stays process-wide (see [Next.js](#nextjs)) |
 | A handler you did not wrap, or code that runs before Express's `requestHandler()`, anywhere else | none | `setUser`, `setTag`, `setTags` and `addBreadcrumb` there are process-wide, so two requests that overlap can see each other's user, tags and breadcrumbs: wrap the handler, or call them inside a wrapped one |
 
@@ -1262,7 +1265,7 @@ init({
 
 The context holds the root's `name` and `op`; `parentSampled`, the incoming `traceparent`'s flag (`undefined` when
 there is none); and `request` (`method` and `url`) when a server integration (Express,
-Next.js, Hono, Remix) starts the root. From Express, `request.url` is origin (from `Host` and `X-Forwarded-Proto`) plus path; from Next.js, Hono and Remix it is the request's own `url` as the runtime gives it, cut at the first `?` or `#`. Neither has a query string or fragment. Browser pageload and navigation roots give `name` and `op` only. Return a
+Next.js, Hono, Remix) starts the root. From Express, `request.url` is origin (from `Host` and `X-Forwarded-Proto`) plus path; from Next.js it is the same, origin from `Host` and `X-Forwarded-Proto` when the request has a usable `Host` and else its own `url`; from Hono and Remix it is the request's own `url` as the runtime gives it, cut at the first `?` or `#`. Neither has a query string or fragment. Browser pageload and navigation roots give `name` and `op` only. Return a
 probability from 0 to 1, or a boolean. NaN, a negative number or a non-number counts as 0, a number above 1 as 1. A
 sampler that throws counts as 0 for that root, is reported once with `debug` on, and never breaks the request. It is
 called once per trace root and never for a child span; the answer travels downstream in the `traceparent` sampled flag.
@@ -1877,7 +1880,7 @@ CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
   `request.url` drop the query string and every fragment but a route one: a fragment that starts with `#/` or `#!/` (a hash
   router such as `createHashHistory` or Vue's hash mode) is kept up to its first `?`, `=` or `&` (`#/access_token=abc` becomes `#/access_token`, so a router that rewrites an OAuth redirect leaks nothing), and any other fragment
   (`#access_token=…`, `#id_token=…`, `#section-2`) is dropped. A secret-shaped path segment is masked, in the path and in a route
-  fragment, with the words the log text uses. Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
+  fragment, with the words the log text uses. A path parameter after a semicolon is cut, as the query is (`/cart;jsessionid=…` is sent as `/cart`, `/a;v=1/b` as `/a/b`). Each whole segment between slashes is judged, decoded first: a JWT is `[jwt]`, 21 or more hex
   digits are `[hex]`, a run of 25 or more of `A-Za-z0-9_-+=` with a digit, a lower and an upper case letter is `[secret]`, and the segment after
   a one-time-link word (`reset`, `reset-password`, `password-reset`, `invite`, `invites`, `invitation`, `invitations`, `token`, `tokens`,
   `verify`, `verify-email`, `confirm`, `activate`, `magic`, `magic-link`, `unsubscribe`, in any case) is `[token]` when it is a UUID, has a digit or is
