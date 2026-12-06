@@ -137,6 +137,7 @@
 * **client:** an app bundle that uses `CodmirClient` no longer carries all of zod (about 59 kB minified). The client imported its error class from the module that builds the zod schemas; `CodmirApiError` now lives in a module of its own, and `@codmir/sdk/types` and the root still export it, as the same class. `CodmirClient` alone is 5.4 kB minified; the root entry still holds zod because it exports `CreateTicketSchema` and `CreateAgentTaskSchema`.
 * **nextjs:** a route wrapped with `withCodmirTracing` or `withCodmirMiddleware`, and `captureRequestError`, report the request's own host (`Host` and `X-Forwarded-Proto`) as the origin of `request.url`, as `captureRouterError` does, instead of the `http://localhost:PORT` a self-hosted server puts in the URL, and an error thrown in a wrapped route reaches `captureRouterError` and `captureRequestError` with the user and tags the route set.
 * **overseer:** a client with `enabled: false` no longer fetches the self-healing patch manifest or applies remote patches, and adds no `pagehide` or `visibilitychange` listener: `init` starts nothing for it, and `close()` still works.
+* **package:** `./package.json` is exported, so `require.resolve("@codmir/sdk/package.json")` and `import pkg from "@codmir/sdk/package.json"` work and an app or a bundler can read the SDK version at runtime. They threw `ERR_PACKAGE_PATH_NOT_EXPORTED`.
 
 ## [1.0.2](https://github.com/codmir-labs/sdk/compare/v1.0.1...v1.0.2) (2026-05-10)
 

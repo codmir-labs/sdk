@@ -39,7 +39,7 @@ const SYMBOLS: Record<string, string> = {
   "./report": "CodmirReport",
 };
 
-const subpaths = Object.keys(pkg.exports);
+const subpaths = Object.keys(pkg.exports).filter((subpath) => subpath !== "./package.json");
 const specifier = (subpath: string) => (subpath === "." ? pkg.name : `${pkg.name}/${subpath.slice(2)}`);
 
 const common: ts.CompilerOptions = {
