@@ -361,9 +361,10 @@ export function createLogMonitor(options: LogMonitorOptions = {}): LogMonitor {
       busy = false;
     }
     if (!cloud) return;
-    const p = guard(() => {
+    const p = guard(async () => {
       const chosen = cloud.select(candidates, now);
-      return cloud.send(chosen.map((c) => findingEvent(c.finding, { environment: undefined, release: ownRelease, hits: c.sinceSent })), chosen);
+      const environment = chosen.length ? await cloud.environment().catch(() => "") : "";
+      return cloud.send(chosen.map((c) => findingEvent(c.finding, { environment, release: ownRelease, hits: c.sinceSent })), chosen);
     });
     if (p) track(p.catch(() => false));
   };

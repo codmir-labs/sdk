@@ -84,11 +84,11 @@ describe("what is sent, and when", () => {
     expect(ev).toHaveLength(2);
     const req = ev.find((e) => e.event.message === "POST /api/pay/:n answers 500")!;
     expect(req.type).toBe("error");
-    expect(req.group.fingerprint).toEqual(["codmir-logs", "POST|/api/pay/:n|500"]);
+    expect(req.group.fingerprint).toEqual(["codmir-logs", "POST|/api/pay/:n|500", "test"]) // NODE_ENV is `test` here, and the environment is part of the key;
     expect(req.event.fingerprint).toEqual(req.group.fingerprint);
     expect(req.event).toMatchObject({ level: "error", exception: { type: "HTTP500", value: "POST /api/pay/:n answers 500" }, tags: { source: "codmir-logs", kind: "request", status: "500", judgement: "new", hits: "1" } });
     const line = ev.find((e) => e.event.message === "payment failed for order #")!;
-    expect(line.group.fingerprint).toEqual(["codmir-logs", "error|payment failed for order #"]);
+    expect(line.group.fingerprint).toEqual(["codmir-logs", "error|payment failed for order #", "test"]);
     expect(line.event.exception.type).toBe("LogError");
     expect(m.stats().cloud).toMatchObject({ sent: 2 });
   });

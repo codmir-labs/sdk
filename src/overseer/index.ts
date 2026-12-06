@@ -44,7 +44,7 @@ import { installProcessErrors } from "./process-errors";
 import { userForWire } from "./user-pii";
 import { claimKeepalive, KEEPALIVE_MAX_BYTES, onHideFlush } from "./keepalive";
 import { setAppRoot } from "./frame-file";
-import { detectEnvironment, detectRelease } from "./detect";
+import { detectEnvironment, detectRelease, noteEnvironment } from "./detect";
 import { stopPageErrors } from "./page-flags";
 import {
   DEFAULT_DSN,
@@ -627,6 +627,7 @@ class OverseerClient {
     // Always Codmir's own endpoint; an explicit `dsn` wins. Never the page's origin.
     const defaultIngestUrl = DEFAULT_DSN;
 
+    noteEnvironment(this, config.environment || detectEnvironment());
     this.config = {
       service: config.service || "",
       dsn: config.dsn || (resolvedKey ? defaultIngestUrl : ""),
