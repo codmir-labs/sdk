@@ -224,9 +224,21 @@ export type ReplayRecorderConfig = Partial<Omit<ReplayConfig, "privacy">> & {
   privacy?: Partial<ReplayPrivacyConfig>;
 };
 
+/**
+ * @deprecated Only `ReplayPlayer` uses this type, and it plays nothing: `play()` does not start a replay. Watch replays in the Codmir app.
+ * It will be removed in the next major version.
+ */
 export type PlaybackState = "idle" | "playing" | "paused" | "ended";
+/**
+ * @deprecated Only `ReplayPlayer` uses this type, and it plays nothing: `play()` does not start a replay. Watch replays in the Codmir app.
+ * It will be removed in the next major version.
+ */
 export type PlaybackSpeed = 0.5 | 1 | 2 | 4 | 8;
 
+/**
+ * @deprecated Only `ReplayPlayer` uses this type, and it plays nothing: `play()` does not start a replay. Watch replays in the Codmir app.
+ * It will be removed in the next major version.
+ */
 export interface PlayerConfig {
   container: HTMLElement;
   speed?: PlaybackSpeed;
@@ -1486,6 +1498,10 @@ export class ReplayRecorder {
 // Replay Player (Simplified)
 // =============================================================================
 
+/**
+ * @deprecated The player plays nothing: `play()` does not start a replay. Watch replays in the Codmir app.
+ * It will be removed in the next major version.
+ */
 export class ReplayPlayer {
   private config: PlayerConfig;
   private session: ReplaySession | null = null;
@@ -1631,6 +1647,10 @@ export function createReplayRecorder(config?: ReplayRecorderConfig): ReplayRecor
   return new ReplayRecorder(config);
 }
 
+/**
+ * @deprecated The player it returns plays nothing: `play()` does not start a replay. Watch replays in the Codmir app.
+ * It will be removed in the next major version.
+ */
 export function createReplayPlayer(config: PlayerConfig): ReplayPlayer {
   return new ReplayPlayer(config);
 }
