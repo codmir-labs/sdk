@@ -102,7 +102,7 @@ describe("a copy of the SDK that never ran init", () => {
     initA({ tracesSampleRate: 1 });
     await b.tracing.startSpan({ name: "from b", op: "function" }, async () => {});
     const handler = b.next.withCodmirTracing(async () => Response.json({ ok: true }), { route: "/api/x" });
-    await handler(new Request("https://app.example/api/x"));
+    await (await handler(new Request("https://app.example/api/x"))).text();
     await b.overseer.flush();
     const names = wire.filter((w) => w.type === "transaction").map((w) => w.name);
     expect(names).toEqual(expect.arrayContaining(["from b", "GET /api/x"]));

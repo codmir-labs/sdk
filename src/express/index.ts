@@ -52,7 +52,7 @@ import { withHint, crash } from "../overseer/capture-hint";
 import { instrumentFetch } from "../tracing/fetch";
 import { startTransaction, withActiveSpan, type Span } from "../tracing/index";
 import { installNodeTracingContext } from "../tracing/server";
-import { getRequestScope, requestScopeFrom, withRequestScope, type RequestScope } from "../overseer/request-scope";
+import { endRequestScope, getRequestScope, requestScopeFrom, withRequestScope, type RequestScope } from "../overseer/request-scope";
 import { bindEmitter } from "./bind-emitter";
 
 // =============================================================================
@@ -155,6 +155,8 @@ interface CodemirRequestContext {
   userSeen?: unknown;
   /** What `extractUser` last put in the scope, to tell a user `setUser` set since from it. */
   userExtracted?: UserContext | null;
+  /** Set by tracingHandler, which ends the scope itself once its transaction has ended. */
+  tracing?: boolean;
 }
 
 /** Headers stripped from error reports to avoid leaking secrets */
@@ -226,6 +228,11 @@ function scopeOf(req: ExpressRequest): RequestScope {
   });
 }
 
+/** Ends the scope after the other "finish" and "close" listeners have run, which still see the request they were added in. */
+function endAfterListeners(scope: RequestScope): void {
+  setImmediate(() => endRequestScope(scope));
+}
+
 // =============================================================================
 // Request Handler Middleware
 // =============================================================================
@@ -279,6 +286,12 @@ export function requestHandler(): RequestMiddleware {
       bindEmitter(req, () => isInitialized);
       bindEmitter(res, () => isInitialized);
     }
+    // Once the response has been sent the request is over; `tracingHandler` ends it itself, after the transaction.
+    const over = (): void => {
+      if (!req._codmir?.tracing) endAfterListeners(scope);
+    };
+    res.on?.("finish", over);
+    res.on?.("close", over);
     withRequestScope(scope, () => next());
   };
 }
@@ -464,7 +477,10 @@ export function tracingHandler(): RequestMiddleware {
       data: { "http.request.method": req.method },
       request: { method: req.method, url: scopeOf(req).url },
     });
-    if (req._codmir) req._codmir.span = tx;
+    if (req._codmir) {
+      req._codmir.span = tx;
+      req._codmir.tracing = true;
+    }
 
     const scope = req._codmir?.scope ?? scopeOf(req);
     let finished = false;
@@ -474,6 +490,7 @@ export function tracingHandler(): RequestMiddleware {
       if (finished) return;
       finished = true;
       withRequestScope(scope, end);
+      endAfterListeners(scope);
     };
     const end = (): void => {
       const duration = Date.now() - startTime;
