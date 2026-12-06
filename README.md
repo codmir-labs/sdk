@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@codmir/sdk"><img alt="npm version" src="https://img.shields.io/npm/v/@codmir/sdk?style=for-the-badge&logo=npm&logoColor=white&label=npm&color=171717"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-171717?style=for-the-badge"></a>
-  <a href="#requirements"><img alt="Node.js 20 or later" src="https://img.shields.io/badge/node-%3E%3D20-171717?style=for-the-badge&logo=nodedotjs&logoColor=white"></a>
+  <a href="#requirements"><img alt="Node.js 20 or later, tested on 20, 22, 24 and 26" src="https://img.shields.io/badge/node-%3E%3D20-171717?style=for-the-badge&logo=nodedotjs&logoColor=white"></a>
   <a href="#typescript"><img alt="Types included" src="https://img.shields.io/badge/types-included-171717?style=for-the-badge&logo=typescript&logoColor=white"></a>
   <a href="#entry-points"><img alt="ESM and CommonJS" src="https://img.shields.io/badge/ESM%20%2B%20CJS-dual%20build-171717?style=for-the-badge"></a>
 </p>
@@ -2589,8 +2589,8 @@ only when `cloud` is on.
 
 ## Requirements
 
-- Node.js 20 or later (`engines` in [`package.json`](package.json)); the CI workflow builds and tests on Node 20
-  and 22.
+- Node.js 20 or later (`engines` in [`package.json`](package.json)); the CI workflow builds and tests on Node 20,
+  22, 24 and 26.
 - Source lines in Node from an ES module need `process.getBuiltinModule` (Node 20.16 or 22.3 and later); CommonJS
   works on any supported Node.
 - TypeScript 5.0 or later, optional. Every resolution mode types every entry point: `node16`, `nodenext` and `bundler` through `exports`, and `node10` (the default of `module: commonjs` without `moduleResolution`) through `typesVersions`, which points at the `.d.cts` declarations. `nodenext` or `bundler` is recommended.
@@ -2773,7 +2773,7 @@ To [`packages/agent-kit`](packages/agent-kit), a private workspace in this repo 
 | [`packages/agent-kit/`](packages/agent-kit) | `@codmir/agent-kit`: agent runtime, council, serverless, task-runner protocol, AI-call monitoring, MCP client and framework task helpers; private, never published |
 | [`scripts/`](scripts) | `check-dist-types.mjs`: every export target exists after a build |
 | [`docs/assets/`](docs/assets) | This page's hero and icons |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Typecheck, lint, tests, build and dist checks on Node 20 and 22, and the example smoke and the Next.js build smoke on Node 20, on every push and pull request to `main`; the release job, with semantic-release, runs only when a maintainer dispatches the workflow by hand ([Releasing](#releasing)) |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Typecheck, lint, tests, build and dist checks on Node 20, 22, 24 and 26, and the example smoke and the Next.js build smoke on Node 20, on every push and pull request to `main`; the release job, with semantic-release, runs only when a maintainer dispatches the workflow by hand ([Releasing](#releasing)) |
 | [`.github/release/`](.github/release) | The semantic-release plugins: `no-downgrade.cjs` refuses a version not above npm `latest`, and `export-guard.cjs` makes a release a major when an export of the last release is gone; with their tests and those of the release job |
 | [CHANGELOG.md](CHANGELOG.md) | Released and unreleased changes |
 | [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) | The entries removed in 3.0, and migrating from the older agent SDK API |
