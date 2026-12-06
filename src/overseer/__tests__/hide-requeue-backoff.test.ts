@@ -185,7 +185,8 @@ describe("a batch put back at page hide", () => {
     respond = (call) => {
       if (!call.messages.includes("doomed:e")) return new Response("{}", { status: 200 });
       doomedTries++;
-      const answer = new Response("down", { status: 503, headers: { "Retry-After": "30" } });
+      // Only the fifth carries a Retry-After: a wait the server asked for holds back every later page hide.
+      const answer = new Response("down", { status: 503, ...(doomedTries === 5 ? { headers: { "Retry-After": "30" } } : {}) });
       // The fifth answer arrives late, and ends the batch.
       if (doomedTries === 5) return new Promise<Response>((resolve) => (finish = () => resolve(answer)));
       return answer;
