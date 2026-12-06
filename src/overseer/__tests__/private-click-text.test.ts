@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { close, captureException, flush, init } from "../index";
 import { installBrowserBreadcrumbs } from "../browser-breadcrumbs";
 import { setClickPrivacy } from "../click-privacy";
-import { redactSecrets } from "../../logs/redact";
+import { redact, redactSecrets } from "../../logs/redact";
 import { ReplayRecorder } from "../../replay";
 import type { ReplayPrivacyConfig } from "../../replay/privacy";
 import type { Stop } from "../lifecycle";
@@ -152,6 +152,23 @@ describe("the text that is sent", () => {
     expect(message).not.toContain("example");
     const card = (await click(`<button>${"x ".repeat(23)}4111 1111 1111 1111</button>`)).message;
     expect(card).not.toMatch(/4111|1111/);
+  });
+
+  it("cuts a long plain text at exactly 50 characters, trimmed as before", async () => {
+    const text = "abcdefghi ".repeat(5) + "abcdefghij";
+    expect(text).toHaveLength(60);
+    expect((await click(`<button>  ${text}  </button>`)).message).toBe(`button "${text.slice(0, 50)}"`);
+  });
+
+  it("keeps what is not an email or a card number, as written", async () => {
+    // The full redactor rewrites each of these; click text is only scrubbed of emails and card numbers.
+    for (const [html, input, shown] of [
+      ["<a href=\"/x\">Open /orders/12345</a>", "Open /orders/12345", 'a "Open /orders/12345"'],
+      ["<button>Ping 10.0.0.1</button>", "Ping 10.0.0.1", 'button "Ping 10.0.0.1"'],
+    ] as const) {
+      expect(redact(input)).not.toBe(input);
+      expect((await click(html)).message).toBe(shown);
+    }
   });
 
   it("keeps ordinary text and short numbers, and a private element still sends no text", async () => {
