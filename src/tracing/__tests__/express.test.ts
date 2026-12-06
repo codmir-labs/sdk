@@ -91,4 +91,28 @@ describe("express tracingHandler", () => {
     expect(tx.status).toBe("error");
     expect(tx.name).toBe("GET /users/42"); // no matched route: the path, without the query string
   });
+
+  it("names a request with no route and no req.path by its url without the query", async () => {
+    const req = fakeReq();
+    delete req.path;
+    req.url = "/orders?token=abc#frag";
+    const res = fakeRes();
+    Codmir.tracingHandler()(req, res, () => undefined);
+    res.emit("finish");
+    await Codmir.flush();
+    expect(sentTransactions(calls).at(-1).name).toBe("GET /orders");
+  });
+
+  it("names a request whose url is only a query by the root", async () => {
+    const req = fakeReq();
+    delete req.path;
+    req.url = "?token=abc";
+    const res = fakeRes();
+    Codmir.tracingHandler()(req, res, () => undefined);
+    res.emit("finish");
+    await Codmir.flush();
+    const name = sentTransactions(calls).at(-1).name;
+    expect(name).toBe("GET /");
+    expect(name).not.toContain("token");
+  });
 });
