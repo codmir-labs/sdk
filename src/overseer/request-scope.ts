@@ -168,22 +168,56 @@ export function withRequestScope<T>(scope: RequestScope, fn: () => T): T {
 
 const cutAtQuery = (s: string): string => s.split(/[?#]/)[0] ?? "";
 
+/** A Host header is the caller's own text: take only a plain host[:port], never anything with a path or credentials. */
+const plainHost = (host: string | null | undefined): string | null =>
+  host && /^[A-Za-z0-9.-]+(:\d+)?$|^\[[0-9A-Fa-f:]+\](:\d+)?$/.test(host) ? host : null;
+const plainProtocol = (protocol: string | null | undefined): "http" | "https" | null =>
+  protocol === "https" || protocol === "http" ? protocol : null;
+
 /**
  * A scope from a request URL, absolute (`https://h/p?q`, a fetch `Request`) or just a path (`/p?q`, Express's
- * `originalUrl`). `host` and `protocol` give the origin to a path-only URL.
+ * `originalUrl`). `host` and `protocol` give the origin to a path-only URL. With `preferHost`, a usable `host` also
+ * replaces the origin of an absolute URL (a self-hosted Next server fills `request.url` with `http://localhost:PORT`),
+ * with `protocol` when it is usable and else the URL's own; with no usable `host` the URL's own origin stays.
  */
-export function requestScopeFrom(input: { url: string; method: string; host?: string | null; protocol?: string | null }): RequestScope {
+export function requestScopeFrom(input: {
+  url: string;
+  method: string;
+  host?: string | null;
+  protocol?: string | null;
+  preferHost?: boolean;
+}): RequestScope {
   const method = (input.method || "GET").toUpperCase();
+  const host = plainHost(input.host);
   let url: string;
   try {
     const u = new URL(input.url);
-    url = `${u.origin === "null" ? `${u.protocol}//` : u.origin}${maskPathSecrets(u.pathname)}`;
+    const own = plainProtocol(u.protocol.slice(0, -1));
+    if (input.preferHost && host && own) url = `${plainProtocol(input.protocol) ?? own}://${host}${maskPathSecrets(u.pathname)}`;
+    else url = `${u.origin === "null" ? `${u.protocol}//` : u.origin}${maskPathSecrets(u.pathname)}`;
   } catch {
     const path = maskPathSecrets(cutAtQuery(input.url) || "/");
-    // A Host header is the caller's own text: take only a plain host[:port], never anything with a path or credentials.
-    const host = input.host && /^[A-Za-z0-9.-]+(:\d+)?$|^\[[0-9A-Fa-f:]+\](:\d+)?$/.test(input.host) ? input.host : null;
-    const proto = input.protocol === "https" || input.protocol === "http" ? input.protocol : "http";
-    url = host ? `${proto}://${host}${path.startsWith("/") ? path : `/${path}`}` : path;
+    url = host ? `${plainProtocol(input.protocol) ?? "http"}://${host}${path.startsWith("/") ? path : `/${path}`}` : path;
   }
   return { url, method };
+}
+
+/**
+ * The scope of the request a thrown error left, by the error object, so the error hook Next calls next
+ * (`onRequestError`) can report it with the user and tags the route set. One map per process, in a `Symbol.for` slot,
+ * because a bundler may load this module more than once. Nothing is kept alive: the key is weak.
+ */
+const THROWN_SLOT = Symbol.for("codmir.request-scope.thrown");
+const thrownSlots = globalThis as Record<symbol, WeakMap<object, RequestScope> | undefined>;
+
+/** Remembers `scope` for `error` when it is an object; a thrown primitive is not remembered. */
+export function rememberThrownScope(error: unknown, scope: RequestScope): void {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")) return;
+  (thrownSlots[THROWN_SLOT] ??= new WeakMap<object, RequestScope>()).set(error, scope);
+}
+
+/** The scope `rememberThrownScope` kept for this error object, if it left a wrapped request. */
+export function thrownScopeOf(error: unknown): RequestScope | undefined {
+  if (error === null || (typeof error !== "object" && typeof error !== "function")) return undefined;
+  return thrownSlots[THROWN_SLOT]?.get(error);
 }

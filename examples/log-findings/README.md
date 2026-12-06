@@ -4,7 +4,8 @@ A tiny server with a planted bug: `/report` answers 500 and logs the key it was 
 the server, and `@codmir/sdk/logs` groups what the app logged into one finding, with the key masked.
 
 ```bash
-npm install
+npm run build                                   # repo root: the example uses the built dist
+cd examples/log-findings && npm install
 npm start
 ```
 

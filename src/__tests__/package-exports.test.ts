@@ -1,7 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+  version: string;
   exports: Record<string, unknown>;
   files: string[];
   peerDependencies?: Record<string, string>;
@@ -16,6 +19,7 @@ function leafFiles(node: unknown): string[] {
 // @codmir/sdk is the error, tracing and replay SDK. Agent, council, serverless and runtime
 // code lives in the private @codmir/agent-kit workspace and must not leak back into the published exports.
 const CORE_SUBPATHS = [
+  "./package.json",
   ".",
   "./client",
   "./types",
@@ -38,6 +42,9 @@ const CORE_SUBPATHS = [
   "./feedback",
 ];
 
+// `./package.json` is the one export that is not code: it lets an app read the SDK version at runtime.
+const CODE_EXPORTS = Object.entries(pkg.exports).filter(([subpath]) => subpath !== "./package.json");
+
 describe("@codmir/sdk package exports", () => {
   it("lists only the core subpaths", () => {
     expect(Object.keys(pkg.exports).sort()).toEqual([...CORE_SUBPATHS].sort());
@@ -47,8 +54,19 @@ describe("@codmir/sdk package exports", () => {
     expect(pkg.files).toEqual(["dist", "README.md", "LICENSE"]);
   });
 
+  it("exports ./package.json, so an app can read the SDK version at runtime", () => {
+    const require = createRequire(import.meta.url);
+    const resolved = require.resolve("@codmir/sdk/package.json");
+    expect(resolved).toBe(fileURLToPath(new URL("../../package.json", import.meta.url)));
+    const read = require("@codmir/sdk/package.json") as { name: string; version: string };
+    expect(read.name).toBe("@codmir/sdk");
+    expect(read.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(read.version).toBe(pkg.version);
+    expect(pkg.exports["./package.json"]).toBe("./package.json");
+  });
+
   it("points every export at dist output", () => {
-    for (const [subpath, target] of Object.entries(pkg.exports)) {
+    for (const [subpath, target] of CODE_EXPORTS) {
       for (const file of leafFiles(target)) {
         expect(file, subpath).toMatch(/^\.\/dist\//);
       }
@@ -61,7 +79,7 @@ describe("@codmir/sdk package exports", () => {
   });
 
   it("declares types for both the import and require condition, each next to its code", () => {
-    for (const [subpath, target] of Object.entries(pkg.exports)) {
+    for (const [subpath, target] of CODE_EXPORTS) {
       const cond = target as Record<string, { types: string; default: string }>;
       expect(cond.import.types, subpath).toBe(cond.import.default.replace(/\.js$/, ".d.ts"));
       expect(cond.require.types, subpath).toBe(cond.require.default.replace(/\.cjs$/, ".d.cts"));

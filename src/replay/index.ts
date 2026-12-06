@@ -37,6 +37,7 @@ import { ChoiceFilter, hiddenChoices } from "./choices";
 import { ComposedPrivacyFilter } from "./composed-privacy";
 import { dropPageQuery } from "./page-query";
 import {
+  effectiveMaskSelectors,
   resolvePrivacy,
   unknownDefaultDrops,
   toRrwebPrivacy,
@@ -504,8 +505,8 @@ export class ReplayRecorder {
     if (this.mode !== "idle") return this.replayId || null;
     if (typeof window === "undefined") return null;
     // A click breadcrumb sends no text for what this replay masks or blocks, recorded or not on this visit.
-    const { maskSelectors, blockSelectors, maskAllText } = this.config.privacy;
-    setClickPrivacy({ selectors: [...maskSelectors, ...blockSelectors], maskAllText });
+    const { blockSelectors, maskAllText } = this.config.privacy;
+    setClickPrivacy({ selectors: [...effectiveMaskSelectors(this.config.privacy), ...blockSelectors], maskAllText });
 
     const now = Date.now();
     const found = readStoredSession();

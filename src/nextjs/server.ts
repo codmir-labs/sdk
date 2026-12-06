@@ -36,6 +36,8 @@ function describe(request: Request, options?: WithCodmirTracingOptions) {
     route: options?.route ?? pathOf(request.url),
     traceparent: request.headers.get("traceparent"),
     url: request.url,
+    host: request.headers.get("host"),
+    protocol: request.headers.get("x-forwarded-proto"),
     flushOnEnd: options?.flushOnEnd,
   };
 }

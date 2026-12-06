@@ -43,7 +43,8 @@ function shapeOf(seg: string): string | undefined {
 }
 
 /**
- * Masks the secret-shaped segments of a URL path (the text between slashes, judged whole, decoded first): a JWT is `[jwt]`,
+ * Cuts the path parameter of each segment of a URL path (from its first semicolon to the end of the segment: `/cart;jsessionid=…` is `/cart`,
+ * `/a;v=1/b` is `/a/b`), then masks the secret-shaped segments (the text between slashes, judged whole, decoded first): a JWT is `[jwt]`,
  * 21 or more hex digits `[hex]`, a random-looking run (25 or more of `A-Za-z0-9_-+=` with a digit, a lower and an upper case
  * letter) `[secret]`, and the segment after a one-time-link word (`/reset/`, `/invite/`, `/verify/`, `/magic/`, …) `[token]` when it is a
  * UUID, holds a digit or is 16 or more characters long. Every other byte stays, so `/users/42`, `/docs/getting-started`, `/projects/<uuid>`,
@@ -53,7 +54,10 @@ export function maskPathSecrets(path: string): string {
   let after = false;
   return path
     .split("/")
-    .map((raw) => {
+    .map((whole) => {
+      // A path parameter (`;jsessionid=…`, `;v=1`) runs from the first semicolon to the end of its segment, and is cut like a query.
+      const semi = whole.indexOf(";");
+      const raw = semi < 0 ? whole : whole.slice(0, semi);
       const seg = decoded(raw);
       const wasAfter = after;
       after = ONE_TIME.has(seg.toLowerCase());
