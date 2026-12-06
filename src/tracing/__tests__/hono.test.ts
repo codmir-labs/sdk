@@ -19,6 +19,7 @@ serverTracingSuite("hono", {
   path: "/users/42?x=1",
   call: async ({ path, headers, behaviour }) => {
     const res = await appFor(behaviour).request(path, { headers });
+    await res.text();
     return { status: res.status }; // Hono's onError answers a throw with 500
   },
   nameFor: () => "GET /users/:id",
@@ -35,8 +36,11 @@ describe("hono specifics", () => {
     app.get("/boom", () => {
       throw new Error("boom");
     });
-    expect((await app.request("/boom")).status).toBe(503);
-    expect((await app.request("/missing/7?q=1")).status).toBe(404);
+    for (const [path, status] of [["/boom", 503], ["/missing/7?q=1", 404]] as const) {
+      const res = await app.request(path);
+      expect(res.status).toBe(status);
+      await res.text();
+    }
     await flush();
     const txs = sentTransactions(harness.calls());
     expect(txs.map((t) => [t.name, t.status])).toEqual([
@@ -64,7 +68,9 @@ describe("hono on a runtime with an execution context", () => {
     startTracing(1);
     const waitUntil = vi.fn();
     const failing = appWith(waitUntil, true);
-    expect((await failing.app.request("/x", {}, failing.env, failing.ctx as never)).status).toBe(500);
+    const answered = await failing.app.request("/x", {}, failing.env, failing.ctx as never);
+    expect(answered.status).toBe(500);
+    await answered.text(); // the transaction ends with the body, and the flush waits for it
     expect(waitUntil).toHaveBeenCalledTimes(1);
     expect(waitUntil.mock.calls[0][0]).toBeInstanceOf(Promise);
     await waitUntil.mock.calls[0][0];
@@ -107,6 +113,7 @@ describe("hono route name without the matchedRoutes getter", () => {
     app.use(codmirTracing());
     app.get("/users/:id", (c) => c.json({ id: c.req.param("id") }));
     const res = await app.request("/users/42");
+    await res.text(); // the transaction ends with the body
     await flush();
     return { status: res.status, names: sentTransactions(harness.calls()).map((t) => t.name) };
   }
@@ -123,7 +130,9 @@ describe("hono route name without the matchedRoutes getter", () => {
     startTracing(1);
     const app = new Hono();
     app.use(codmirTracing());
-    expect((await app.request("/missing/7")).status).toBe(404);
+    const res = await app.request("/missing/7");
+    expect(res.status).toBe(404);
+    await res.text();
     await flush();
     expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /missing/7"]);
   });
@@ -133,7 +142,9 @@ describe("hono route name without the matchedRoutes getter", () => {
     const app = new Hono();
     app.use(codmirTracing());
     app.get("/assets/*", (c) => c.text("ok"));
-    expect((await app.request("/assets/a.js")).status).toBe(200);
+    const res = await app.request("/assets/a.js");
+    expect(res.status).toBe(200);
+    await res.text();
     await flush();
     expect(sentTransactions(harness.calls()).map((t) => t.name)).toEqual(["GET /assets/*"]);
   });

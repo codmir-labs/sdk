@@ -78,8 +78,8 @@ describe("one context strategy for every server wrapper", () => {
     await Promise.all([
       expressRequest(mw, "/e/1", 12),
       expressRequest(mw2, "/e/2", 2),
-      app.request("/h/1"),
-      app.request("/h/2"),
+      app.request("/h/1").then((res) => res.text()),
+      app.request("/h/2").then((res) => res.text()),
     ]);
     await Codmir.flush();
 

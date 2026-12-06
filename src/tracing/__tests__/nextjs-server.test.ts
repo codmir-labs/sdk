@@ -15,6 +15,7 @@ async function viaHandler(path: string, headers: Record<string, string>, behavio
   );
   try {
     const res = await GET(new Request(`http://localhost${path}`, { headers }), { params: { id: "42" } });
+    await res.text(); // a server reads the body; the transaction ends with it
     return { status: res.status };
   } catch (thrown) {
     return { thrown };
@@ -38,7 +39,7 @@ describe("next route handler specifics", () => {
 
   it("names the root after the URL path, without the query, when no route is given", async () => {
     startTracing(1);
-    await withCodmirTracing(() => new Response("ok"))(new Request("http://localhost/api/ping?a=1", { method: "POST" }));
+    await (await withCodmirTracing(() => new Response("ok"))(new Request("http://localhost/api/ping?a=1", { method: "POST" }))).text();
     await flush();
     const [tx] = sentTransactions(harness.calls());
     expect(tx.name).toBe("POST /api/ping");
@@ -53,6 +54,7 @@ serverTracingSuite("next middleware", {
     );
     try {
       const res = await mw(new Request(`http://localhost${path}`, { headers }));
+      await res.text(); // a server reads the body; the transaction ends with it
       return { status: res.status };
     } catch (thrown) {
       return { thrown };

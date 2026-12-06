@@ -8,7 +8,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { maskPathSecrets } from "../overseer/url-scrub";
 import { setContextStrategy, withActiveSpan } from "./context";
-import { rememberThrownScope, requestScopeFrom, shareRequestScopeStore, withRequestScope, type RequestScope } from "../overseer/request-scope";
+import { endRequestScope, rememberThrownScope, requestScopeFrom, shareRequestScopeStore, withRequestScope, type RequestScope } from "../overseer/request-scope";
 import { flushInBackground, isServerlessRuntime } from "../overseer/flush-in-background";
 import { startTransaction } from "./index";
 import type { Span, Transaction } from "./span";
@@ -34,6 +34,14 @@ export function installNodeTracingContext(): void {
   shareRequestScopeStore(() => new AsyncLocalStorage<RequestScope>());
 }
 
+/**
+ * How long a relayed response body may stay unread and uncancelled before its transaction and scope end anyway. A runtime
+ * or framework can drop a body without reading or cancelling it (Next.js does for a HEAD request), and then nothing
+ * would ever end the request. Five minutes is longer than a normal response, so long streams such as server-sent
+ * events keep their real duration; only a body nobody finishes is cut off, and its transaction gets the tag `codmir.stream_timed_out`.
+ */
+export const STREAM_END_BACKSTOP_MS = 5 * 60 * 1000;
+
 export interface ServerRequestInfo {
   method: string;
   /** The route pattern when known (`/users/:id`), else the request path. Never a query string. */
@@ -54,6 +62,8 @@ export interface ServerRequestInfo {
    * does not flush per request.
    */
   flushOnEnd?: boolean;
+  /** Called once the transaction and the scope have ended: with the handler's result, or, for a streamed `Response`, with its body. */
+  onEnded?: () => void;
 }
 
 /** Anything with a numeric `status`: a fetch `Response`, a Hono/Next response. */
@@ -113,28 +123,89 @@ export async function traceServerRequest<T>(
     if (info.flushOnEnd ?? isServerlessRuntime()) await flushInBackground(2000);
   };
 
+  // The request ends when its response has been sent: the transaction ends, and so does the scope, so work the
+  // handler left running (a timer, a refresher) is no longer this request.
+  const settle = (status: number | undefined, failed = false, timedOut = false): void => {
+    inScope(() => {
+      rename();
+      if (timedOut) tx.setTag("codmir.stream_timed_out", "true");
+      if (failed) {
+        tx.setStatus("error");
+        tx.end();
+      } else finishWithStatus(tx, status);
+    });
+    if (scope) endRequestScope(scope);
+    try {
+      info.onEnded?.();
+    } catch {
+      // a callback never breaks the request
+    }
+  };
+
   let result: T;
   try {
     result = await inScope(() => withActiveSpan(tx, () => fn(tx)));
   } catch (err) {
     // Next calls its error hook with this same object, outside the scope: keep the user and tags the route set for it.
     if (scope) rememberThrownScope(err, scope);
-    inScope(() => {
-      rename();
-      const thrownStatus = statusOf(err);
-      if (thrownStatus !== undefined) finishWithStatus(tx, thrownStatus);
-      else {
-        tx.setStatus("error");
-        tx.end();
-      }
-    });
+    const thrownStatus = statusOf(err);
+    settle(thrownStatus, thrownStatus === undefined);
     await flushAfter();
     throw err;
   }
-  inScope(() => {
-    rename();
-    finishWithStatus(tx, statusOf(result));
-  });
+  // A HEAD response has no body for the server to read, and Next.js never reads or cancels it: end at once.
+  const streamed =
+    method === "HEAD"
+      ? undefined
+      : streamUntilEnd(result, (status, failed, timedOut) => {
+          settle(status, failed, timedOut);
+          return flushAfter();
+        });
+  if (streamed) return streamed as T;
+  settle(statusOf(result));
   await flushAfter();
   return result;
+}
+
+/**
+ * A `Response` with a body, as one whose body is piped through a transform that reports when the body has ended: read to
+ * the end (`flush`), cancelled by the client, or failed midway. Status, status text and headers are the original's. Returns
+ * undefined, and the caller ends the transaction at once, for a result that is not a `Response`, a `Response` with no body
+ * or one whose body is already taken, and on a runtime without `ReadableStream`. A body that has neither ended nor been
+ * cancelled after `STREAM_END_BACKSTOP_MS` ends with `timedOut` set.
+ */
+function streamUntilEnd(result: unknown, done: (status: number, failed: boolean, timedOut: boolean) => Promise<void>): Response | undefined {
+  if (typeof Response === "undefined" || typeof ReadableStream === "undefined" || !(result instanceof Response)) return undefined;
+  const body = result.body;
+  if (!body || body.locked || result.bodyUsed || (result as { webSocket?: unknown }).webSocket) return undefined;
+  let ended = false;
+  const end = (failed: boolean, timedOut = false): Promise<void> => {
+    if (ended) return Promise.resolve();
+    ended = true;
+    clearTimeout(timer);
+    return done(result.status, failed, timedOut).catch(() => undefined);
+  };
+  const timer = setTimeout(() => void end(false, true), STREAM_END_BACKSTOP_MS);
+  // A pending backstop never keeps the process alive.
+  (timer as { unref?: () => void }).unref?.();
+  const source = body.getReader();
+  const out = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const chunk = await source.read();
+        if (chunk.done) {
+          await end(false);
+          controller.close();
+        } else controller.enqueue(chunk.value);
+      } catch (err) {
+        await end(true);
+        controller.error(err);
+      }
+    },
+    async cancel(reason) {
+      await end(false);
+      await source.cancel(reason).catch(() => undefined);
+    },
+  });
+  return new Response(out, { status: result.status, statusText: result.statusText, headers: result.headers });
 }

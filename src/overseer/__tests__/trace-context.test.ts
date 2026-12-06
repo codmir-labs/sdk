@@ -179,7 +179,7 @@ describe("the server integrations", () => {
       nextjs.captureRequestError(new Error("in route") as any, { routePath: "/api/x" }, r);
       return Response.json({});
     });
-    await handler(new Request("https://next.example.test/api/x", { method: "POST" }));
+    await (await handler(new Request("https://next.example.test/api/x", { method: "POST" }))).text();
     const { errors, transactions } = await sent();
     expect(errors[0].contexts.trace.trace_id).toBe(transactions[0].trace_id);
     expect(errors[0].contexts.trace.span_id).toBe(transactions[0].span_id);
@@ -192,7 +192,7 @@ describe("the server integrations", () => {
       captureException(new Error(new URL(r.url).pathname));
       return Response.json({});
     });
-    await Promise.all([handler(new Request("https://next.example.test/a")), handler(new Request("https://next.example.test/b"))]);
+    await Promise.all(["a", "b"].map(async (p) => (await handler(new Request(`https://next.example.test/${p}`))).text()));
     const { errors, transactions } = await sent();
     expect(transactions).toHaveLength(2);
     for (const e of errors) {

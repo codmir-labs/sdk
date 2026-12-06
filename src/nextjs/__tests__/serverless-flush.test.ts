@@ -96,32 +96,32 @@ describe("withCodmirTracing", () => {
 
   it("(c) on a serverless runtime the transaction is sent before the wrapper's promise settles", async () => {
     vi.stubEnv("VERCEL", "1");
-    await call();
+    await (await call()).text(); // the transaction ends with the body
     expect(sends("transaction")).toHaveLength(1);
   });
 
   it("(c) without a serverless marker there is no flush per request", async () => {
-    await call();
+    await (await call()).text();
     expect(calls).toHaveLength(0);
   });
 
   it("(c) a request with Next's waitUntil counts as serverless", async () => {
     const waitUntil = vi.fn();
     (globalThis as Record<symbol, unknown>)[SLOT] = { get: () => ({ waitUntil }) };
-    await call();
+    await (await call()).text();
     expect(waitUntil).toHaveBeenCalledTimes(1);
   });
 
   it("(d) flushOnEnd: false turns it off on Vercel, and true turns it on elsewhere", async () => {
     vi.stubEnv("VERCEL", "1");
-    await withCodmirTracing(async () => Response.json({}), { route: "/a", flushOnEnd: false })(
-      new Request("http://app.example.test/a"),
-    );
+    await (
+      await withCodmirTracing(async () => Response.json({}), { route: "/a", flushOnEnd: false })(new Request("http://app.example.test/a"))
+    ).text();
     expect(calls).toHaveLength(0);
     vi.stubEnv("VERCEL", "");
-    await withCodmirTracing(async () => Response.json({}), { route: "/b", flushOnEnd: true })(
-      new Request("http://app.example.test/b"),
-    );
+    await (
+      await withCodmirTracing(async () => Response.json({}), { route: "/b", flushOnEnd: true })(new Request("http://app.example.test/b"))
+    ).text();
     expect(sends("transaction")).toHaveLength(1);
   });
 

@@ -155,9 +155,22 @@ export function setRequestScopeStrategy(next: RequestScopeStrategy): void {
   strategy = next;
 }
 
-/** The request in scope, or undefined outside any request. */
+/** The scopes whose response has been sent. A set, so a copy of a scope (`{ ...scope }`) is a live request again. */
+const ended = new WeakSet<RequestScope>();
+
+/**
+ * Ends a request's scope: once its response has been sent, code still running in its async context (a timer, a cache
+ * refresher, a retry loop) is no longer that request, so `getRequestScope` answers undefined for it and an event it captures
+ * carries the process-wide user and no request URL. Call it after the last thing that belongs to the request.
+ */
+export function endRequestScope(scope: RequestScope): void {
+  ended.add(scope);
+}
+
+/** The request in scope, or undefined outside any request or after its response was sent. */
 export function getRequestScope(): RequestScope | undefined {
   const scope = strategy.get();
+  if (scope && ended.has(scope)) return undefined;
   return scope?.openedAt !== undefined && scope.openedAt !== generation() ? undefined : scope;
 }
 

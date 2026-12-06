@@ -195,17 +195,19 @@ describe("bindToRequest", () => {
     const route: Mw = (_req, res) => {
       held = Codmir.bindToRequest(new EventEmitter());
       held.on("ping", () => (inside = { url: getRequestScope()?.url, span: getActiveSpan()?.op }));
-      res.end("ok");
+      setTimeout(() => res.end("ok"), 50); // the response is still to come when the emitter fires
     };
     const srv = await listen(app(Codmir.requestHandler(), Codmir.tracingHandler(), readBody, route));
     try {
-      await post(srv.port, "/bind", {}, 5);
+      const posting = post(srv.port, "/bind", {}, 5);
+      await vi.waitFor(() => expect(held).toBeDefined());
+      // Emitted from here, where there is no request: the listener still sees the one it was added in.
+      expect(getRequestScope()).toBeUndefined();
+      held?.emit("ping");
+      await posting;
     } finally {
       await srv.close();
     }
-    // Emitted from here, where there is no request: the listener still sees the one it was added in.
-    expect(getRequestScope()).toBeUndefined();
-    held?.emit("ping");
     expect(inside.url).toBe(`http://127.0.0.1:${srv.port}/bind`);
     expect(inside.span).toBe("http.server");
   });
