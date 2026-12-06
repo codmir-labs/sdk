@@ -122,6 +122,71 @@ describe("replay link", () => {
   });
 });
 
+describe("replay link through a real recorder", () => {
+  const FAKE = ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] as const;
+
+  async function record(rates: { sessionSampleRate: number; errorSampleRate: number }, config: Record<string, unknown> = {}) {
+    vi.useFakeTimers({ toFake: [...FAKE] });
+    const loaded = await load();
+    const replay = await import("../../replay/index");
+    const id = replay.startReplay({ ...rates, ...config } as any);
+    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(0);
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(id).toBeTruthy();
+    return { ...loaded, replay, id: id as string };
+  }
+
+  async function message(overseer: Awaited<ReturnType<typeof load>>["overseer"], text: string) {
+    overseer.captureMessage(text);
+    await vi.advanceTimersByTimeAsync(0);
+    await overseer.flush();
+    return events().filter((e) => e.type === "message" && e.message === text).pop();
+  }
+
+  it("a session-mode replay links the message by its own id", async () => {
+    const { overseer, id } = await record({ sessionSampleRate: 1, errorSampleRate: 0 });
+    const sent = await message(overseer, "m");
+    expect(sent.tags.replay_id).toBe(id);
+    expect(sent.contexts.replay.replay_id).toBe(id);
+  });
+
+  it("a message in the window after an error links the replay the buffer went up under, and none once the window ends", async () => {
+    const { overseer, id } = await record({ sessionSampleRate: 0, errorSampleRate: 1 }, { postErrorDuration: 5_000 });
+    overseer.captureException(new Error("boom"));
+    await vi.advanceTimersByTimeAsync(0);
+    await overseer.flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(replayCalls().length).toBeGreaterThan(0);
+
+    const inside = await message(overseer, "inside");
+    expect(inside.tags.replay_id).toBe(id);
+    expect(inside.contexts.replay.replay_id).toBe(id);
+
+    await vi.advanceTimersByTimeAsync(6_000);
+    const after = await message(overseer, "after");
+    expect(after.tags?.replay_id).toBeUndefined();
+    expect(after.contexts?.replay).toBeUndefined();
+  });
+
+  it("a session replay whose uploads the server refused links no message", async () => {
+    const answer = (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ stored: url !== REPLAY_URL }), { status: 202 });
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => answer(url, init)));
+    const { overseer, replay, id } = await record({ sessionSampleRate: 1, errorSampleRate: 0 }, { firstSegmentDelay: 60_000 });
+    // flushReplay resolves once the refusal is in; the recorder stops one timer turn later, which this test does not advance.
+    await replay.flushReplay();
+    expect(replayCalls().length).toBeGreaterThan(0);
+    const sent = await message(overseer, "m");
+    expect(id).toBeTruthy();
+    expect(sent.tags?.replay_id).toBeUndefined();
+    expect(sent.contexts?.replay).toBeUndefined();
+  });
+});
+
 describe("console capture", () => {
   it("console.error carries the replay id of a session-mode hook", async () => {
     const browser = await import("../../browser/index");
