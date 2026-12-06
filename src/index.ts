@@ -45,6 +45,7 @@ export {
   setUser,
   setTag,
   setTags,
+  setFingerprint,
   addBreadcrumb,
   flush,
   setConversationId,
@@ -61,6 +62,7 @@ export {
 export type {
   OverseerConfig,
   OverseerEvent,
+  BeforeSendHint,
   DebugImage,
   ExceptionData,
   StackFrame,

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { close, captureException, flush, init } from "../index";
 import { installBrowserBreadcrumbs } from "../browser-breadcrumbs";
 import { setClickPrivacy } from "../click-privacy";
+import { redact, redactSecrets } from "../../logs/redact";
 import { ReplayRecorder } from "../../replay";
 import type { ReplayPrivacyConfig } from "../../replay/privacy";
 import type { Stop } from "../lifecycle";
@@ -149,10 +150,56 @@ describe("the text that is sent", () => {
     expect((await click("<button>Copy token=abc123def</button>")).message).toBe('button "Copy token=[secret]"');
   });
 
-  // Pins the documented policy of the event scrubber (emails and numbers are not secrets): only a privacy marker keeps them off.
-  it("keeps an email address or a card number, which are not secrets, unless the element is marked private", async () => {
-    expect((await click("<button>john@example.com</button>")).message).toBe('button "john@example.com"');
-    expect((await click("<button>Pay 4111 1111 1111 1111</button>")).message).toBe('button "Pay 4111 1111 1111 1111"');
+  it("replaces an email address with [email]", async () => {
+    expect((await click("<button>john@example.com</button>")).message).toBe('button "[email]"');
+    const link = (await click('<a href="mailto:x">Write to john@example.com now</a>')).message;
+    expect(link).toBe('a "Write to [email] now"');
+  });
+
+  it("replaces a card number with [num], spaced, dashed or bare", async () => {
+    expect((await click("<button>Pay 4111 1111 1111 1111</button>")).message).toBe('button "Pay [num]"');
+    expect((await click("<button>Pay 4111-1111-1111-1111</button>")).message).toBe('button "Pay [num]"');
+    expect((await click("<button>Pay 4111111111111111</button>")).message).toBe('button "Pay [num]"');
+  });
+
+  it("redacts before it cuts, so an address across the 50th character leaks no part", async () => {
+    const message = (await click(`<button>${"x ".repeat(20)}john@example.com</button>`)).message;
+    expect(message).not.toContain("@");
+    expect(message).not.toContain("example");
+    const card = (await click(`<button>${"x ".repeat(23)}4111 1111 1111 1111</button>`)).message;
+    expect(card).not.toMatch(/4111|1111/);
+  });
+
+  it("cuts a long plain text at exactly 50 characters, trimmed as before", async () => {
+    const text = "abcdefghi ".repeat(5) + "abcdefghij";
+    expect(text).toHaveLength(60);
+    expect((await click(`<button>  ${text}  </button>`)).message).toBe(`button "${text.slice(0, 50)}"`);
+  });
+
+  it("keeps what is not an email or a card number, as written", async () => {
+    // The full redactor rewrites each of these; click text is only scrubbed of emails and card numbers.
+    for (const [html, input, shown] of [
+      ["<a href=\"/x\">Open /orders/12345</a>", "Open /orders/12345", 'a "Open /orders/12345"'],
+      ["<button>Ping 10.0.0.1</button>", "Ping 10.0.0.1", 'button "Ping 10.0.0.1"'],
+    ] as const) {
+      expect(redact(input)).not.toBe(input);
+      expect((await click(html)).message).toBe(shown);
+    }
+  });
+
+  it("scans only the start of a huge text, and still catches an address inside the first 50 characters", async () => {
+    const text = `${"x ".repeat(15)}john@example.com${" y".repeat(50_000)}`;
+    expect(text.length).toBeGreaterThan(100_000);
+    const message = (await click(`<a href="/x">${text}</a>`)).message;
+    expect(message).toContain("[email]");
+    expect(message).not.toContain("@");
+  });
+
+  it("keeps ordinary text and short numbers, and a private element still sends no text", async () => {
+    expect((await click("<button>Save</button>")).message).toBe('button "Save"');
+    expect((await click("<button>Order 1234</button>")).message).toBe('button "Order 1234"');
+    expect((await click("<button data-private>john@example.com</button>")).message).toBe("button");
+    expect(redactSecrets("john@example.com")).toBe("john@example.com");
   });
 });
 
