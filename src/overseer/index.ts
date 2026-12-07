@@ -95,7 +95,7 @@ export interface OverseerConfig {
   dsn?: string;
   /** Client key for authenticating with Codmir (preferred over dsn) */
   clientKey?: string;
-  /** Alias of `clientKey`, the name `@codmir/overseer` used; the Settings > Codmir SDK snippet uses it. `clientKey` wins if both are set. */
+  /** Alias of `clientKey`, the name `@codmir/overseer` used; the Settings > Integrations > Codmir SDK snippet uses it. `clientKey` wins if both are set. */
   apiKey?: string;
   /** Secret key for server-side authentication */
   secretKey?: string;
