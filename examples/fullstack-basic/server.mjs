@@ -8,7 +8,7 @@
  *
  * Config comes only from env, no key is stored in the repo:
  *   CODMIR_DSN                  default http://localhost:8787/api/overseer (the local capture server)
- *   CODMIR_CLIENT_KEY           the project's key (Settings > Codmir SDK); a throwaway value for the capture server
+ *   CODMIR_CLIENT_KEY           the project's key (Settings > Integrations > Codmir SDK); a throwaway value for the capture server
  *   CODMIR_TRACES_SAMPLE_RATE   default 1; 0 sends no transaction
  *   PORT                        default 3000
  */

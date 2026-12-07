@@ -5,7 +5,7 @@
  *   CODMIR_DSN=<base> CODMIR_KEY=<project key> npm run smoke
  *
  * CODMIR_DSN is the same base the browser snippet uses (the SDK adds `/ingest` and `/replay`); CODMIR_ENDPOINT is
- * an alias. CODMIR_KEY (or CODMIR_CLIENT_KEY) is the project key from Settings > Codmir SDK. The key is never
+ * an alias. CODMIR_KEY (or CODMIR_CLIENT_KEY) is the project key from Settings > Integrations > Codmir SDK. The key is never
  * printed except its last 4 characters.
  *
  * The error and the transaction go through the SDK's public API (init, setTag, captureException, startTransaction,
