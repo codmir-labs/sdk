@@ -5,7 +5,7 @@
  * Earlier, nanoid's Node build (`import "crypto"`, `Buffer`) sat in the same shared chunks. Needs `npm run build`
  * first; CI runs this file again after the build.
  */
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { build, type Message } from "esbuild";
 import { build as viteBuild, type Plugin } from "vite";
 import { JSDOM } from "jsdom";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { generateId } from "../id";
 
 describe("generateId", () => {
@@ -254,7 +254,14 @@ async function runInDom(code: string, after?: (run: DomRun) => Promise<void> | v
 }
 
 describe.skipIf(!hasDist)("a Vite bundle of every browser entry runs in a DOM window (built dist)", () => {
-  const fixtures = mkdtempSync(join(tmpdir(), "codmir-bundle-run-"));
+  // The fixture entries of the controls live in a directory made for this run and removed after it.
+  let fixtures = "";
+  beforeAll(() => {
+    fixtures = mkdtempSync(join(tmpdir(), "codmir-bundle-run-"));
+  });
+  afterAll(() => {
+    rmSync(fixtures, { recursive: true, force: true });
+  });
   const fixture = (name: string, source: string) => {
     const file = join(fixtures, name);
     writeFileSync(file, source);
