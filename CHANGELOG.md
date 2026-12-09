@@ -153,6 +153,7 @@
 ### Build
 
 * **release:** `@codmir/sdk` is published to npm with a provenance attestation, made from the release job's GitHub Actions identity, so each version links to the commit and workflow run that built it. A `npm publish` run by hand outside GitHub Actions needs `--provenance=false`.
+* **tests:** every browser entry of the built package is bundled with Vite, with no alias and no plugin, and run in a jsdom window with no network. It must load without a thrown error, a console error or a window error, and the browser entry must send a captured error to its dsn. A fixture that imports a Node built-in and extends from it proves the check fails the way 2.0.1 did.
 
 ## [1.0.2](https://github.com/codmir-labs/sdk/compare/v1.0.1...v1.0.2) (2026-05-10)
 
