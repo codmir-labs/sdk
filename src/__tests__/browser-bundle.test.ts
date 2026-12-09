@@ -5,12 +5,14 @@
  * Earlier, nanoid's Node build (`import "crypto"`, `Buffer`) sat in the same shared chunks. Needs `npm run build`
  * first; CI runs this file again after the build.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { relative } from "node:path";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Message } from "esbuild";
 import { build as viteBuild, type Plugin } from "vite";
+import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { generateId } from "../id";
 
@@ -171,6 +173,151 @@ describe.skipIf(!hasDist)("vite builds every browser entry for the browser (buil
       expect(problems, problems.join("\n")).toEqual([]);
     });
   }
+});
+
+// Subpaths a DOM window cannot run, each with the reason. None so far: every browser entry loads in jsdom.
+const NOT_RUN_IN_A_DOM: Record<string, string> = {};
+
+interface Request {
+  url: string;
+  method: string;
+  body: unknown;
+}
+interface DomRun {
+  threw: unknown;
+  consoleErrors: unknown[][];
+  windowErrors: unknown[];
+  requests: Request[];
+  window: Window & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- the window of a bundle under test has whatever it set
+}
+
+/** Bundles one file the way an app's Vite build does: no alias, no plugin, one IIFE chunk that sets `CodmirEntry`. */
+async function viteIife(entry: string): Promise<string> {
+  const result = await viteBuild({
+    configFile: false,
+    root,
+    publicDir: false,
+    logLevel: "silent",
+    build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "CodmirEntry" } },
+  });
+  const outputs = (Array.isArray(result) ? result : [result]).flatMap((r) => ("output" in r ? r.output : []));
+  const chunks = outputs.filter((o) => o.type === "chunk");
+  expect(chunks).toHaveLength(1);
+  return (chunks[0] as { code: string }).code;
+}
+
+/**
+ * Evaluates a bundle in a fresh DOM window, as a page would load it. Every way out to the network is a recorder, so
+ * nothing is sent. `after` runs against the window once the bundle has loaded; the window is closed afterwards.
+ */
+async function runInDom(code: string, after?: (run: DomRun) => Promise<void> | void): Promise<DomRun> {
+  const dom = new JSDOM("<!doctype html><body></body>", { url: "https://app.example.test/", runScripts: "outside-only", pretendToBeVisual: true });
+  const window = dom.window as unknown as DomRun["window"];
+  const run: DomRun = { threw: undefined, consoleErrors: [], windowErrors: [], requests: [], window };
+  window.fetch = async (url: unknown, init?: { method?: string; body?: unknown }) => {
+    run.requests.push({ url: String(url), method: init?.method ?? "GET", body: init?.body });
+    return { ok: true, status: 200, json: async () => ({}), text: async () => "" };
+  };
+  window.XMLHttpRequest = class {
+    open(method: string, url: string) {
+      run.requests.push({ url: String(url), method, body: undefined });
+    }
+    setRequestHeader() {}
+    addEventListener() {}
+    send() {}
+    abort() {}
+  };
+  window.WebSocket = class {
+    constructor(url: string) {
+      run.requests.push({ url: String(url), method: "WEBSOCKET", body: undefined });
+    }
+    send() {}
+    close() {}
+    addEventListener() {}
+  };
+  window.navigator.sendBeacon = (url: string, body?: unknown) => {
+    run.requests.push({ url: String(url), method: "BEACON", body });
+    return true;
+  };
+  window.console.error = (...args: unknown[]) => void run.consoleErrors.push(args);
+  window.console.warn = () => {};
+  window.addEventListener("error", (event: ErrorEvent) => void run.windowErrors.push(event.error ?? event.message));
+  try {
+    window.eval(code);
+    await after?.(run);
+  } catch (err) {
+    run.threw = err;
+  } finally {
+    window.close();
+  }
+  return run;
+}
+
+describe.skipIf(!hasDist)("a Vite bundle of every browser entry runs in a DOM window (built dist)", () => {
+  const fixtures = mkdtempSync(join(tmpdir(), "codmir-bundle-run-"));
+  const fixture = (name: string, source: string) => {
+    const file = join(fixtures, name);
+    writeFileSync(file, source);
+    return file;
+  };
+  const noise = (run: DomRun) => `threw: ${String(run.threw)}\nconsole.error: ${JSON.stringify(run.consoleErrors)}\nwindow errors: ${run.windowErrors.map(String).join("; ")}`;
+
+  it("the not-run list names real exports", () => {
+    expect(Object.keys(NOT_RUN_IN_A_DOM).filter((subpath) => !(subpath in pkg.exports))).toEqual([]);
+  });
+
+  for (const entry of browserEntries.filter((e) => e.file.endsWith(".js"))) {
+    const subpath = `.${entry.name.slice("@codmir/sdk".length).split(" ")[0]}`;
+    if (subpath in NOT_RUN_IN_A_DOM) continue;
+    it(`${entry.name} loads without an error`, { timeout: 60_000 }, async () => {
+      const run = await runInDom(await viteIife(entry.file));
+      expect(run.threw, noise(run)).toBeUndefined();
+      expect(run.consoleErrors, noise(run)).toEqual([]);
+      expect(run.windowErrors, noise(run)).toEqual([]);
+    });
+  }
+
+  it("@codmir/sdk/browser sends a captured error to the dsn", { timeout: 60_000 }, async () => {
+    const entry = browserEntries.find((e) => e.name.startsWith("@codmir/sdk/browser (import"));
+    expect(entry).toBeDefined();
+    const dsn = "https://app.example.test/api/v1/overseer";
+    const run = await runInDom(await viteIife(entry!.file), async ({ window }) => {
+      const sdk = window.CodmirEntry;
+      sdk.init({ clientKey: "ck_test_key", dsn });
+      sdk.captureException(new Error("vite run check"));
+      await sdk.flush(3000);
+    });
+    expect(run.threw, noise(run)).toBeUndefined();
+    expect(run.consoleErrors, noise(run)).toEqual([]);
+    const posts = run.requests.filter((r) => r.method === "POST");
+    expect(posts, JSON.stringify(run.requests)).toHaveLength(1);
+    expect(posts[0].url.startsWith(dsn)).toBe(true);
+    expect(String(posts[0].body)).toContain("vite run check");
+  });
+
+  // Red controls: the harness must be able to fail the way the published 2.0.1 did, or a green run proves nothing.
+  it("control: a built-in Vite replaces with an empty module throws at load (the 2.0.1 failure)", { timeout: 60_000 }, async () => {
+    // The namespace import: vite warns, builds, and the class then extends undefined. The named import fails the build.
+    const file = fixture("extends-builtin.js", 'import * as events from "events";\nclass Probe extends events.EventEmitter {}\nexport { Probe };\n');
+    const run = await runInDom(await viteIife(file));
+    expect(String(run.threw)).toMatch(/Class extends value/);
+  });
+
+  it("control: a console.error at load is reported", { timeout: 60_000 }, async () => {
+    const run = await runInDom(await viteIife(fixture("console-error.js", 'console.error("load error");\nexport const x = 1;\n')));
+    expect(run.threw).toBeUndefined();
+    expect(run.consoleErrors).toEqual([["load error"]]);
+  });
+
+  it("control: a throw at load is reported", { timeout: 60_000 }, async () => {
+    const run = await runInDom(await viteIife(fixture("throws.js", 'throw new Error("boom");\nexport const x = 1;\n')));
+    expect(String(run.threw)).toContain("boom");
+  });
+
+  it("control: a request made at load is recorded, not sent", { timeout: 60_000 }, async () => {
+    const run = await runInDom(await viteIife(fixture("fetches.js", 'fetch("https://other.example.test/x", { method: "POST", body: "b" });\nexport const x = 1;\n')));
+    expect(run.requests).toEqual([{ url: "https://other.example.test/x", method: "POST", body: "b" }]);
+  });
 });
 
 describe.skipIf(!hasDist)("package.json sideEffects (built dist)", () => {
