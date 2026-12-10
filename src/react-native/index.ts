@@ -49,16 +49,8 @@ import { withHint, crash } from "../overseer/capture-hint";
 // Types
 // =============================================================================
 
-export interface ReactNativeConfig extends OverseerConfig {
-  /** Automatically capture native crashes */
-  captureNativeCrashes?: boolean;
-  /** Automatically track screen views */
-  trackScreenViews?: boolean;
-  /** Automatically track app state changes */
-  trackAppState?: boolean;
-  /** Include device info in events */
-  includeDeviceInfo?: boolean;
-}
+/** The core config: React Native adds no options of its own. */
+export type ReactNativeConfig = OverseerConfig;
 
 export interface DeviceInfo {
   platform: "ios" | "android";
@@ -94,10 +86,6 @@ export function init(config: ReactNativeConfig = {}): void {
   if (isInitialized) return;
 
   const {
-    captureNativeCrashes = true,
-    trackScreenViews = true,
-    trackAppState = true,
-    includeDeviceInfo = true,
     ...coreConfig
   } = config;
 

@@ -118,13 +118,6 @@ export interface ExpressConfig extends OverseerConfig {
   captureRequestBody?: boolean;
 
   /**
-   * Capture response body in error reports.
-   * Disabled by default for privacy — may contain sensitive data.
-   * @default false
-   */
-  captureResponseBody?: boolean;
-
-  /**
    * Extract user context from the request object.
    * Called when `requestHandler()` runs, and again, at most once per change of `req.user`, when an event is captured in
    * the request after a later middleware (an auth check) has set `req.user`. A user set with `setUser` in the request wins. The answer is this request's user and no other request's: `null` (or `undefined`) means
@@ -178,7 +171,6 @@ export function init(config: ExpressConfig = {}): void {
 
   const {
     captureRequestBody = false,
-    captureResponseBody = false,
     extractUser,
     captureProcessErrors = true,
     ...coreConfig
@@ -187,7 +179,6 @@ export function init(config: ExpressConfig = {}): void {
   // Store Express-specific config for middleware use
   expressConfig = {
     captureRequestBody,
-    captureResponseBody,
     extractUser,
   };
 

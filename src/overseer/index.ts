@@ -97,8 +97,6 @@ export interface OverseerConfig {
   clientKey?: string;
   /** Alias of `clientKey`, the name `@codmir/overseer` used; the Settings > Integrations > Codmir SDK snippet uses it. `clientKey` wins if both are set. */
   apiKey?: string;
-  /** Secret key for server-side authentication */
-  secretKey?: string;
   /** @deprecated Use clientKey instead */
   overseerKey?: string;
   /** Environment (production, staging, development) */
@@ -489,7 +487,6 @@ type ResolvedConfig = Omit<Required<OverseerConfig>, 'initialUser' | 'ignoreErro
   inAppOrigins: string[];
   tracePropagationTargets: Array<string | RegExp>;
   clientKey: string;
-  secretKey: string;
 };
 
 /** What `@codmir/sdk/replay`'s `startReplay()` registers so errors link to the replay that recorded them. */
@@ -645,7 +642,6 @@ class OverseerClient {
       service: config.service || "",
       dsn: config.dsn || (resolvedKey ? defaultIngestUrl : ""),
       clientKey: resolvedKey,
-      secretKey: config.secretKey || "",
       overseerKey: resolvedKey,
       environment: config.environment || detectEnvironment() || "development",
       release: config.release || detectRelease() || "unknown",

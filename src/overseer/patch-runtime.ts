@@ -41,8 +41,6 @@ export interface PatchManifest {
 
 export interface SelfHealingConfig {
   enabled: boolean;
-  autoApplyDataFix?: boolean;
-  autoApplyEdgeFix?: boolean;
   manifestPollInterval?: number;
   manifestSecret?: string;
 }

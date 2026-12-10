@@ -64,8 +64,6 @@ export interface NextjsConfig extends OverseerConfig {
   trackNavigation?: boolean;
   /** Track console output as breadcrumbs: `true` is `["error", "warn"]` (default), or list the methods */
   trackConsole?: boolean | ConsoleMethod[];
-  /** Enable session replay */
-  enableReplay?: boolean;
 }
 
 export interface RequestError {
@@ -174,7 +172,6 @@ export function init(config: NextjsConfig = {}): void {
     trackInputs,
     trackRequests,
     trackConsole,
-    enableReplay = false,
     ...coreConfig
   } = config;
 
