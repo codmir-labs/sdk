@@ -24,6 +24,24 @@ needs one of these entries has two options: stay on `@codmir/sdk@2.0.1` (pin it 
 `FrameworkHelpers` or the `SDK_*` instruction strings either, and `@codmir/sdk/overseer` no longer exports
 `OverseerSystem`.
 
+### Options removed from the types
+
+Nine options were typed, and documented as accepted, but nothing in the SDK read them, so setting one never did anything. They
+are gone from the types, and TypeScript now reports a call that passes one as an unknown property. Delete it from your
+`init` call; the table says what to call where the option promised something.
+
+| Removed option | Where it was | What an app uses instead |
+| --- | --- | --- |
+| `enableReplay` | `@codmir/sdk/nextjs` `init` | Call `startReplay()` from `@codmir/sdk/replay` after `init()`. |
+| `captureResponseBody` | `@codmir/sdk/express` `init` | Nothing: it was never read, and a response body is not put in an error report. |
+| `captureNativeCrashes` | `@codmir/sdk/react-native` `init` | Nothing: it was never read, and native crashes are not captured. |
+| `trackScreenViews` | `@codmir/sdk/react-native` `init` | Call `trackScreenView`, or use `createNavigationListener`. |
+| `trackAppState` | `@codmir/sdk/react-native` `init` | Call `trackAppStateChange` from an `AppState` listener. |
+| `includeDeviceInfo` | `@codmir/sdk/react-native` `init` | Call `setDeviceInfo`. |
+| `secretKey` | core `init` (`OverseerConfig`) | Nothing: it was never read or sent. Use `clientKey`. |
+| `autoApplyDataFix` | `selfHealing` | Nothing: it was never read. |
+| `autoApplyEdgeFix` | `selfHealing` | Nothing: it was never read. |
+
 The sections below describe the agent API of the 2.0 line and its older versions; they do not apply to 3.0.
 
 ## Root init in a browser captures page errors

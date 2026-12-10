@@ -59,6 +59,9 @@ jobs:
       # Every entry type-checks under module commonjs (node10), nodenext as ESM and as CJS, and bundler; skips
       # without a build too.
       - run: npx vitest run src/__tests__/types-resolution.test.ts
+      # Each option that nothing read is refused as an unknown property by the built type files, and the call without it
+      # compiles; skips without a build too.
+      - run: npx vitest run src/__tests__/removed-options.test.ts
       # The feedback client against a server that keeps the door's contract, from the built files; skips without a
       # build too, so it never ran in npm test.
       - run: npx vitest run src/feedback/__tests__/built.test.ts

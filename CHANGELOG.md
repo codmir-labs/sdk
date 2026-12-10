@@ -8,6 +8,7 @@
 * **overseer:** the browser's cross-origin `Script error.` and errors whose message starts with `ResizeObserver loop` are no longer sent: they are dropped as noise by default, and `onDropped` hears them as `filtered`. `defaultIgnoreErrors: false` sends them again.
 * **overseer:** `init` from `@codmir/sdk` in a browser now captures uncaught errors and unhandled rejections (see Bug Fixes). An app that imports `init` from the root and wired its own `window` `error` and `unhandledrejection` listeners to `captureException` now sends each page error twice: remove those listeners, or pass `captureGlobalErrors: false` and `captureUnhandledRejections: false` to `init`. See [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md#root-init-in-a-browser-captures-page-errors).
 * **engines:** Node 18 is no longer supported: `engines.node` is `>=20` (Node 18 has been end of life since 2025-04-30). The server tracing code no longer imports `node:crypto` for Node 18, which had no `globalThis.crypto`, so `setRandomFill` is gone from the internal tracing module; trace and span ids come from `globalThis.crypto`. CI tests Node 20 and 22.
+* **types:** nine options are removed from the types because nothing read them: `enableReplay` (nextjs), `captureResponseBody` (express), `captureNativeCrashes`, `trackScreenViews`, `trackAppState` and `includeDeviceInfo` (react-native), `secretKey` (core) and `autoApplyDataFix` and `autoApplyEdgeFix` (`selfHealing`). A TypeScript call that passes one is now an error; delete it. The MIGRATION_GUIDE says what to call instead.
 
 ### Deprecations
 

@@ -831,8 +831,7 @@ CustomError.getInitialProps = async (ctx) => {
 - `captureRouterTransitionStart(route)` adds a `Navigating to <route>` breadcrumb when you call it, or when Next.js 15.3+
   does (`export const onRouterTransitionStart = Codmir.captureRouterTransitionStart;`). The route is scrubbed like every URL.
 - It starts no pageload transaction and no replay. For replay call `startReplay()` from
-  [`@codmir/sdk/replay`](#session-replay) after `init()`; the `enableReplay` option is accepted but not read at this
-  version.
+  [`@codmir/sdk/replay`](#session-replay) after `init()`.
 
 </details>
 
@@ -1105,11 +1104,6 @@ AppState.addEventListener('change', (state) => {
 
 Codmir.trackScreenView('HomeScreen'); // navigation breadcrumb: "Screen: HomeScreen"
 ```
-
-> [!NOTE]
-> `captureNativeCrashes`, `trackScreenViews`, `trackAppState` and `includeDeviceInfo` are accepted by `init()` but not
-> read at this version: screens, app state and device details come from the calls above, and native crashes are not
-> captured.
 
 > [!TIP]
 > `@codmir/sdk/react-native` is a subpath export: it exists only in the `exports` map of `package.json`, with no
@@ -2023,7 +2017,6 @@ Leave it off unless you serve that manifest. With `enabled: false` the client ne
 | `inAppOrigins` | `[]` | Browser only: origins (`"https://static.example.com"`) whose scripts are your app's code, besides the page's own origin and the origin of the code that called `init()`. A frame from any other http(s) origin (a tag manager, an ad script) is not app code, so it never becomes the fingerprint's frame or the culprit. Extension frames never count. Not used in Node or React Native |
 | `captureProcessErrors` | `false` (`true` in `/express`) | Node only: capture uncaught exceptions and unhandled rejections as fatal, flush for up to 2 s, then end the process as Node would (exit code 1); flush on SIGTERM and SIGINT and end by the signal. Your own listeners are left to decide. `close()` removes the hooks |
 | `selfHealing` | off | Browser patch runtime ([details](#privacy-and-safety)) |
-| `secretKey` | none | Accepted; not sent by this version |
 
 Every option at once:
 
@@ -2107,7 +2100,6 @@ Each framework's `init()` takes the core options plus its own:
 | `trackInputs` | `false` | Browser: `ui.input` breadcrumbs, never the value |
 | `trackRequests` | `true` | Browser: `fetch` and XHR breadcrumbs, `http.client` spans and `traceparent` |
 | `trackConsole` | `['error', 'warn']` | Browser: `console` breadcrumbs for these methods; `true` is the default list, `false` is off |
-| `enableReplay` | `false` | Accepted, not read at this version: call `startReplay()` |
 
 `withCodmirTracing(handler, { route })` and `withCodmirMiddleware(fn, { route })` take one option, the route pattern.
 
@@ -2120,7 +2112,6 @@ Each framework's `init()` takes the core options plus its own:
 | --- | --- | --- |
 | `extractUser` | none | `(req) => user \| null`, run when `requestHandler()` runs, and again when an event is captured after a later middleware set `req.user` (once per change); its answer is that request's user, and `null` means nobody |
 | `captureRequestBody` | `false` | Deprecated and ignored: a request body is never sent |
-| `captureResponseBody` | `false` | Accepted, not read at this version |
 
 </details>
 
@@ -2144,12 +2135,7 @@ Each framework's `init()` takes the core options plus its own:
 <details>
 <summary><b>React Native (<code>ReactNativeConfig</code>)</b></summary>
 
-| Option | Default | What it does |
-| --- | --- | --- |
-| `captureNativeCrashes` | `true` | Accepted, not read at this version |
-| `trackScreenViews` | `true` | Accepted, not read at this version: call `trackScreenView` or `createNavigationListener` |
-| `trackAppState` | `true` | Accepted, not read at this version: call `trackAppStateChange` |
-| `includeDeviceInfo` | `true` | Accepted, not read at this version: call `setDeviceInfo` |
+`ReactNativeConfig` adds no options of its own: it takes the core options above. Screens, app state and device details come from calls: `trackScreenView` or `createNavigationListener`, `trackAppStateChange` and `setDeviceInfo`.
 
 </details>
 
