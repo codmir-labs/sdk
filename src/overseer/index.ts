@@ -228,7 +228,7 @@ export interface OverseerConfig {
    * Called when the server did not take events: a batch it refused (`status` 401 for a wrong key, say), or events it
    * dropped out of a batch it answered 200 to (`reason`, such as `payment_required`), or that the client gave up on
    * (`status` 0: an error or message matched `ignoreErrors`, `denyUrls` or `allowUrls`, reason `filtered`, the queue was full, the client was closed before the last try went through, `beforeSend` or `beforeSendTransaction` threw, or `rateLimit` held the event back, reason `rate_limited`, or an event could not be written as JSON, reason `unserializable`, or an event was still unsent after 24 hours, reason `expired`, or the client has no `clientKey` and no `dsn`, so no event can be sent, reason `not_configured`, or the `dsn` option is not an `http:` or `https:` URL, so nothing is sent, reason `invalid_dsn`), or an event the server kept answering with a 5xx while it took other requests, alone in its batch (its `status`, reason `retry_exhausted`; an outage drops nothing). They are not sent again.
-   * `eventIds` are the ids `captureEvent` returned for those events, when they are known.
+   * `eventIds` are the ids `captureEvent` returned for those events (a transaction's `event_id` too), when they are known.
    */
   onDropped?: (dropped: { events: number; status: number; reason?: string; eventIds?: string[] }) => void;
   /**
@@ -1769,11 +1769,11 @@ class OverseerClient {
           this.tellDropped(1, 0, "too_large", [event]);
           continue;
         }
+        const at = this.queuedAt.get(event);
         event = fitted;
         size = wireEventBytes(fitted);
         this.eventQueue[0] = fitted;
         this.eventBytes.set(fitted, size);
-        const at = this.queuedAt.get(event);
         if (at !== undefined) this.queuedAt.set(fitted, at);
       }
       const added = size + (batch.length > 0 ? 1 : 0);
@@ -1831,7 +1831,11 @@ class OverseerClient {
   }
 
   private tellDropped(events: number, status: number, reason?: unknown, which?: ReadonlyArray<object | undefined>): void {
-    const eventIds = which?.flatMap((e) => ((e as { id?: string } | undefined)?.id ? [(e as { id: string }).id] : []));
+    // An error or message event carries `id`, a transaction `event_id`.
+    const eventIds = which?.flatMap((e) => {
+      const { id, event_id } = (e ?? {}) as { id?: string; event_id?: string };
+      return id || event_id ? [(id || event_id) as string] : [];
+    });
     try {
       this.config.onDropped?.({ events, status, ...(typeof reason === "string" ? { reason } : {}), ...(eventIds?.length ? { eventIds } : {}) });
     } catch {

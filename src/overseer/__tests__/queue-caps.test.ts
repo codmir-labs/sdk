@@ -62,7 +62,8 @@ async function backUp(c: OverseerClient, onDropped: ReturnType<typeof vi.fn>) {
     errorIds,
     txIds,
     droppedEvents: drops.reduce((n: number, d) => n + d.events, 0) as number,
-    droppedErrorIds: drops.flatMap((d) => d.eventIds ?? []) as string[],
+    // transactions are named too now; these tests only look at the errors
+    droppedErrorIds: drops.flatMap((d) => d.eventIds ?? []).filter((id: string) => !/^tx\d+[ab]?$/.test(id)) as string[],
   };
 }
 
@@ -127,8 +128,7 @@ describe("a cap per type", () => {
 
     c.captureTransaction(tx("tx-new"));
     expect(onDropped).toHaveBeenCalledTimes(2);
-    expect(onDropped.mock.calls[1][0]).toMatchObject({ events: 1, reason: "queue_full" });
-    expect(onDropped.mock.calls[1][0].eventIds).toBeUndefined();
+    expect(onDropped.mock.calls[1][0]).toMatchObject({ events: 1, reason: "queue_full", eventIds: ["tx0"] });
 
     const r = await backUp(c, onDropped);
     expect(r.errorIds).toEqual(errors.slice(1));
