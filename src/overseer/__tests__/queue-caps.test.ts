@@ -63,7 +63,7 @@ async function backUp(c: OverseerClient, onDropped: ReturnType<typeof vi.fn>) {
     txIds,
     droppedEvents: drops.reduce((n: number, d) => n + d.events, 0) as number,
     // transactions are named too now; these tests only look at the errors
-    droppedErrorIds: drops.flatMap((d) => d.eventIds ?? []).filter((id: string) => !id.startsWith("tx")) as string[],
+    droppedErrorIds: drops.flatMap((d) => d.eventIds ?? []).filter((id: string) => !/^tx\d+[ab]?$/.test(id)) as string[],
   };
 }
 
