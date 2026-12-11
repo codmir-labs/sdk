@@ -1769,11 +1769,11 @@ class OverseerClient {
           this.tellDropped(1, 0, "too_large", [event]);
           continue;
         }
+        const at = this.queuedAt.get(event);
         event = fitted;
         size = wireEventBytes(fitted);
         this.eventQueue[0] = fitted;
         this.eventBytes.set(fitted, size);
-        const at = this.queuedAt.get(event);
         if (at !== undefined) this.queuedAt.set(fitted, at);
       }
       const added = size + (batch.length > 0 ? 1 : 0);
