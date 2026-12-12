@@ -2572,7 +2572,7 @@ Importing less can only make it smaller.
 | `@codmir/sdk/nextjs/server` | 79.1 kB | 27.1 kB |
 | `@codmir/sdk/react-native` | 74.4 kB | 25.6 kB |
 | `@codmir/sdk/browser` | 91.6 kB | 31.4 kB |
-| `@codmir/sdk/replay` | 109.9 kB, plus 75.7 kB for rrweb | 36.4 kB, plus 23.4 kB for rrweb |
+| `@codmir/sdk/replay` | 110.8 kB, plus 75.7 kB for rrweb | 36.8 kB, plus 23.4 kB for rrweb |
 | `@codmir/sdk/logs` | 23.8 kB, plus 64.4 kB for its lazy chunks | 10.5 kB, plus 21.7 kB for its lazy chunks |
 | `@codmir/sdk/logs/node` | 23.0 kB | 10.0 kB, with the line parsers and the redaction they use |
 | `@codmir/sdk/logs/parse` | 13.6 kB | 6.1 kB |
