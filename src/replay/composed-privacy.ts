@@ -13,8 +13,9 @@
  *   Under a block the add or the text is dropped; under a mask the text becomes `*` for every character but a space,
  *   as rrweb masks it in a snapshot (the text of a `<style>` or `<script>` is not text and stays);
  * - under a mask, in a full snapshot, an add and an attribute change, the attributes that hold what a person wrote or
- *   picked are covered: `title`, `alt`, `aria-label`, `aria-description`, `placeholder` and the `value` of a button are
- *   masked like text, an `href` of `mailto:` or `tel:` is cut to its scheme, and a `data:` URL in `src`, `srcset`,
+ *   picked are covered: `title`, `alt`, `placeholder`, the free-text ARIA attributes (`aria-label`, `aria-description`,
+ *   `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel`, `aria-brailleroledescription`)
+ *   and the `value` of a button are masked like text, an `href` of `mailto:` or `tel:` is cut to its scheme, and a `data:` URL in `src`, `srcset`,
  *   `poster`, `href` or `xlink:href` becomes one fixed placeholder. Every other attribute stays as it is;
  * - each `attributes` entry of a mutation under a block is dropped, and so is any other incremental event (input, mouse
  *   interaction, scroll, media) whose `data.id` is under a block, as the recorder drops them itself for a light-DOM
@@ -49,7 +50,18 @@ const SERIALIZED_TEXT = 3;
 /** What a `data:` URL under a mask becomes: a 1x1 transparent GIF, none of the original. */
 export const DATA_URL_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-const MASKED_ATTRIBUTES = new Set(["title", "alt", "aria-label", "aria-description", "placeholder"]);
+const MASKED_ATTRIBUTES = new Set([
+  "title",
+  "alt",
+  "aria-label",
+  "aria-description",
+  "aria-placeholder",
+  "aria-valuetext",
+  "aria-roledescription",
+  "aria-braillelabel",
+  "aria-brailleroledescription",
+  "placeholder",
+]);
 const DATA_URL_ATTRIBUTES = new Set(["src", "srcset", "poster", "href", "xlink:href"]);
 const BUTTON_INPUT_TYPES = new Set(["button", "submit", "reset"]);
 

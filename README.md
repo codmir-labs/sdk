@@ -1429,7 +1429,8 @@ while `maskAllInputs` is on, and everywhere with `maskAllText`:
   `contenteditable="false"`) is masked like an input, so what is typed in a rich-text editor is not recorded; with
   `maskAllInputs: false` it is recorded as typed. `maskAllText: true` masks the text of every element, and the text of
   `<style>` and `<script>` stays as it is.
-- **Masked attributes:** `title`, `alt`, `aria-label`, `aria-description`, `placeholder`, and the `value` of a
+- **Masked attributes:** `title`, `alt`, `placeholder`, the free-text ARIA attributes (`aria-label`, `aria-description`,
+  `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel`, `aria-brailleroledescription`), and the `value` of a
   `<button>` or an `<input>` of type `button`, `submit` or `reset`, are replaced by `*` for every character but a space,
   so their length shows, as the length of masked text does.
 - **Cut attributes:** an `href` that starts with `mailto:` or `tel:` (any case, after leading spaces) is cut to its scheme.

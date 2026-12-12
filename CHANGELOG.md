@@ -152,6 +152,7 @@
 * **nextjs, hono, remix:** a streamed response is timed to the end of its body. The transaction ended when the handler returned its `Response`, so a stream of a minute lasted about 0 ms and an error midway never marked it. The wrapper now returns a `Response` with the same status, status text, headers and bytes whose transaction ends when the body has been read, cancelled or has failed (a failure sets the status `error`); a `Response` with no body, and the response to a `HEAD` request, end at once. A body that is neither read to the end nor cancelled within five minutes (a runtime or framework that drops it) ends the transaction and the scope anyway, tagged `codmir.stream_timed_out`.
 * **overseer:** an event the client cut down to fit a request keeps the time it was queued, so it still expires after 24 hours. The smaller copy had no queued time, so while the network stayed down it was retried for good and never expired.
 * **overseer:** `onDropped` names a dropped transaction in `eventIds`. A transaction carries its id as `event_id`, which was not read, so it was counted in `events` and its id was missing.
+* **replay:** a mask now also covers the free-text ARIA attributes `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel` and `aria-brailleroledescription`: under `[data-private]` and the other masks they are replaced by `*` for every character but a space, as `aria-label` and `aria-description` already were. They were uploaded as written.
 
 ### Build
 

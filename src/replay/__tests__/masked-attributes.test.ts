@@ -171,6 +171,43 @@ describe("attributes under a mask", () => {
   });
 });
 
+/** An element under a mask with `name` set at the first snapshot, the same name set on another element later, and one outside any mask. */
+async function recordAria(name: string) {
+  return record(
+    () => {
+      document.body.innerHTML = `<div data-private><span id="snap" ${name}="snapshot secret">a</span><span id="later">b</span></div><span id="open" ${name}="open value">c</span>`;
+    },
+    () => {
+      document.getElementById("later")!.setAttribute(name, "changed secret");
+    },
+  );
+}
+
+describe("free-text ARIA attributes under a mask", () => {
+  const expectMasked = (text: string, name: string) => {
+    expect(leaked(text, ["snapshot secret", "changed secret"])).toEqual([]);
+    expect(text).toContain(`"${name}":"******** ******"`);
+    expect(text).toContain(`"${name}":"******* ******"`);
+    expect(text).toContain(`"${name}":"open value"`);
+  };
+
+  it("masks aria-placeholder in the snapshot and after a change, and leaves it outside a mask", async () => {
+    expectMasked(await recordAria("aria-placeholder"), "aria-placeholder");
+  });
+
+  it("masks aria-valuetext in the snapshot and after a change, and leaves it outside a mask", async () => {
+    expectMasked(await recordAria("aria-valuetext"), "aria-valuetext");
+  });
+
+  it("masks aria-roledescription in the snapshot and after a change, and leaves it outside a mask", async () => {
+    expectMasked(await recordAria("aria-roledescription"), "aria-roledescription");
+  });
+
+  it.each(["aria-braillelabel", "aria-brailleroledescription"])("masks %s in the snapshot and after a change, and leaves it outside a mask", async (name) => {
+    expectMasked(await recordAria(name), name);
+  });
+});
+
 describe("selector lists keep the defaults", () => {
   it("maskSelectors: ['.card'] masks .card and still masks [data-private] and .private", async () => {
     const text = await record(
