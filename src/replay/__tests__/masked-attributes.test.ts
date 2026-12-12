@@ -208,6 +208,81 @@ describe("free-text ARIA attributes under a mask", () => {
   });
 });
 
+describe("a data: URL in a style attribute under a mask", () => {
+  const SVG = "<svg xmlns='http://www.w3.org/2000/svg'><text>SECRETSVGTEXT (a) \"b\"</text></svg>";
+  const shapes: Array<[string, string, string]> = [
+    ["unquoted", `background-image: url(data:image/png;base64,${PIXEL})`, "background-image: url(PLACEHOLDER)"],
+    ["double quoted", `background: url("data:image/png;base64,${PIXEL}") no-repeat`, "background: url(PLACEHOLDER) no-repeat"],
+    ["single quoted", `background: url('data:image/png;base64,${PIXEL}') no-repeat`, "background: url(PLACEHOLDER) no-repeat"],
+    ["spaces inside the parentheses", `background: url(  data:image/png;base64,${PIXEL}  ) red`, "background: url(PLACEHOLDER) red"],
+    ["spaces around a quoted argument", `background: url( "data:image/png;base64,${PIXEL}" ) red`, "background: url(PLACEHOLDER) red"],
+    ["URL( and DATA: in capitals", `background: URL(DATA:image/png;base64,${PIXEL})`, "background: url(PLACEHOLDER)"],
+    ["several url() in one attribute", `background: url(data:image/png;base64,${PIXEL}), url(/keep.png), url('data:image/gif;base64,${PIXEL}')`, "background: url(PLACEHOLDER), url(http://localhost:3000/keep.png), url(PLACEHOLDER)"],
+    ["two data urls side by side", `background: url(data:image/png;base64,${PIXEL})url(data:image/png;base64,${PIXEL})`, "background: url(PLACEHOLDER)url(PLACEHOLDER)"],
+    ["a quoted svg holding parentheses and the other quote", `background: url("data:image/svg+xml,${SVG.replace(/"/g, "'")}") center`, "background: url(PLACEHOLDER) center"],
+    ["a single-quoted svg holding parentheses and a double quote", `background: url('data:image/svg+xml,${SVG.replace(/'/g, '"')}') center`, "background: url(PLACEHOLDER) center"],
+  ];
+
+  it.each(shapes)("covers %s, in the snapshot and after setAttribute", async (_name, style, expected) => {
+    const { DATA_URL_PLACEHOLDER } = await import("../composed-privacy");
+    const want = expected.replaceAll("PLACEHOLDER", DATA_URL_PLACEHOLDER);
+    const text = await record(
+      () => {
+        document.body.innerHTML = `<div data-private><p id="snap">a</p><p id="later">b</p></div>`;
+        document.getElementById("snap")!.setAttribute("style", style);
+      },
+      () => {
+        document.getElementById("later")!.setAttribute("style", style);
+      },
+    );
+    expect(leaked(text, [PIXEL, "SECRETSVGTEXT"])).toEqual([]);
+    // every style recorded as a string is the covered one: the snapshot's, and the change's when rrweb sends it whole
+    const styles = (text.match(/"style":"(?:[^"\\]|\\.)*"/g) ?? []).map((m) => JSON.parse(`{${m}}`).style);
+    expect(styles.length).toBeGreaterThan(0);
+    for (const recorded of styles) expect(recorded).toBe(want);
+  });
+
+  it("covers a style change rrweb sends as an object of properties", async () => {
+    const { DATA_URL_PLACEHOLDER } = await import("../composed-privacy");
+    const base = "color: red; margin: 0px; padding: 0px; border: 1px solid red; display: block; width: 10px; height: 10px";
+    const text = await record(
+      () => {
+        document.body.innerHTML = `<div data-private><p id="p" style="${base}">a</p></div>`;
+      },
+      () => {
+        document.getElementById("p")!.setAttribute("style", `${base}; background-image: url(data:image/png;base64,${PIXEL})`);
+      },
+    );
+    expect(text).not.toContain(PIXEL);
+    expect(text).toContain(`"style":{"background-image":"url(${DATA_URL_PLACEHOLDER})"}`);
+  });
+
+  // rrweb writes a relative url() into the snapshot as an absolute one, against the page's address
+  it("leaves an https: url, a relative url and a style with no url unchanged", async () => {
+    const text = await record(() => {
+      document.body.innerHTML = `<div data-private><p style="background: url(https://example.com/a.png)">a</p><p style="background: url('img/b.png') red">b</p><p style="color: red; margin: 0">c</p><p style="background: url(/data:x.png)">d</p></div>`;
+    });
+    for (const kept of ["url(https://example.com/a.png)", "url('http://localhost:3000/img/b.png') red", "color: red; margin: 0", "url(http://localhost:3000/data:x.png)"]) expect(text).toContain(kept);
+  });
+
+  it("leaves the same data: style outside a mask unchanged", async () => {
+    const text = await record(() => {
+      document.body.innerHTML = `<p style="background: url(data:image/png;base64,${PIXEL})">a</p>`;
+    });
+    expect(text).toContain(`url(data:image/png;base64,${PIXEL})`);
+  });
+});
+
+describe("data-* attributes under a mask", () => {
+  it("are recorded unchanged, a person's name included: put data-codmir-block on the element to keep one out", async () => {
+    const text = await record(() => {
+      document.body.innerHTML = `<div data-private data-user-name="Jane Q. Doe"><span>masked-body-text</span></div>`;
+    });
+    expect(text).toContain('"data-user-name":"Jane Q. Doe"');
+    expect(text).not.toContain("masked-body-text");
+  });
+});
+
 describe("selector lists keep the defaults", () => {
   it("maskSelectors: ['.card'] masks .card and still masks [data-private] and .private", async () => {
     const text = await record(

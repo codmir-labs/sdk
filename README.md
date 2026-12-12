@@ -1435,8 +1435,11 @@ while `maskAllInputs` is on, and everywhere with `maskAllText`:
   so their length shows, as the length of masked text does.
 - **Cut attributes:** an `href` that starts with `mailto:` or `tel:` (any case, after leading spaces) is cut to its scheme.
 - **Replaced attributes:** a `data:` URL in `src`, `srcset`, `poster`, `href` or `xlink:href` (a picked file's preview,
-  say) is replaced by one fixed 1×1 transparent GIF, none of the original.
-- Every other attribute, and every element outside a mask, is recorded as before. This holds for the first snapshot, for
+  say) is replaced by one fixed 1×1 transparent GIF, none of the original. A `data:` URL inside a `style` attribute
+  (`background-image: url(data:...)`) is replaced the same way; the rest of the style stays.
+- Every other attribute, and every element outside a mask, is recorded as before. That includes `data-*` attributes:
+  apps keep ids and test hooks there, so one that holds what a person wrote, such as `data-user-name`, is recorded with
+  it under a mask too; put `data-codmir-block` on the element to leave it out. This holds for the first snapshot, for
   what is added and for an attribute that changes later.
 
 `[data-codmir-block]` (and the rest of `blockSelectors`) and the masks above hold inside open shadow roots and
@@ -1448,6 +1451,8 @@ shadow roots and cross-origin iframes are not recorded at all.
 
 What it does not cover:
 
+- **An element that comes under a mask after it was recorded** (a class or attribute added later) keeps what was already
+  uploaded; only the events after the change are masked.
 - **A custom control is page markup.** `<div role="radio" aria-checked="true">`, `data-state="on"` and a class that
   says "selected" are recorded like any other attribute. Put `data-codmir-block` on it (or `data-private` for its text)
   to leave it out.

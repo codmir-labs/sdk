@@ -153,6 +153,7 @@
 * **overseer:** an event the client cut down to fit a request keeps the time it was queued, so it still expires after 24 hours. The smaller copy had no queued time, so while the network stayed down it was retried for good and never expired.
 * **overseer:** `onDropped` names a dropped transaction in `eventIds`. A transaction carries its id as `event_id`, which was not read, so it was counted in `events` and its id was missing.
 * **replay:** a mask now also covers the free-text ARIA attributes `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel` and `aria-brailleroledescription`: under `[data-private]` and the other masks they are replaced by `*` for every character but a space, as `aria-label` and `aria-description` already were. They were uploaded as written.
+* **replay:** a `data:` URL inside a `style` attribute under a mask (`background-image: url(data:...)`, quoted or not, in any case, several in one attribute) is replaced by the same transparent placeholder as one in `src`, in the first snapshot and in a later change. It was uploaded as written. The rest of the style, and a `url()` that is not a `data:` URL, stay as they are.
 
 ### Build
 
