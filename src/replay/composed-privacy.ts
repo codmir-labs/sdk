@@ -80,7 +80,8 @@ function urlStart(value: string): string {
 function coverStyleDataUrls(style: string): string {
   let out = "";
   let from = 0;
-  const open = /(?<![\w-])url\(\s*/gi;
+  // No lookbehind here: a regex literal with one is a syntax error in Safari before 16.4, and would stop this whole module loading.
+  const open = /url\(\s*/gi;
   const dataArgument = /(?:[^\s"')]*\/\s+)?(["'])?data:/iy;
   for (let m = open.exec(style); m; m = open.exec(style)) {
     dataArgument.lastIndex = open.lastIndex;
