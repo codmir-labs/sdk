@@ -13,9 +13,10 @@
  *   Under a block the add or the text is dropped; under a mask the text becomes `*` for every character but a space,
  *   as rrweb masks it in a snapshot (the text of a `<style>` or `<script>` is not text and stays);
  * - under a mask, in a full snapshot, an add and an attribute change, the attributes that hold what a person wrote or
- *   picked are covered: `title`, `alt`, `aria-label`, `aria-description`, `placeholder` and the `value` of a button are
- *   masked like text, an `href` of `mailto:` or `tel:` is cut to its scheme, and a `data:` URL in `src`, `srcset`,
- *   `poster`, `href` or `xlink:href` becomes one fixed placeholder. Every other attribute stays as it is;
+ *   picked are covered: `title`, `alt`, `placeholder`, the free-text ARIA attributes (`aria-label`, `aria-description`,
+ *   `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel`, `aria-brailleroledescription`)
+ *   and the `value` of a button are masked like text, an `href` of `mailto:` or `tel:` is cut to its scheme, and a `data:` URL in `src`, `srcset`,
+ *   `poster`, `href` or `xlink:href`, and one inside a `style` attribute's `url(...)`, becomes one fixed placeholder. Every other attribute stays as it is;
  * - each `attributes` entry of a mutation under a block is dropped, and so is any other incremental event (input, mouse
  *   interaction, scroll, media) whose `data.id` is under a block, as the recorder drops them itself for a light-DOM
  *   block. Under a mask, input values stay as the recorder sends them, its own light-DOM rule, and attributes follow
@@ -49,7 +50,18 @@ const SERIALIZED_TEXT = 3;
 /** What a `data:` URL under a mask becomes: a 1x1 transparent GIF, none of the original. */
 export const DATA_URL_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-const MASKED_ATTRIBUTES = new Set(["title", "alt", "aria-label", "aria-description", "placeholder"]);
+const MASKED_ATTRIBUTES = new Set([
+  "title",
+  "alt",
+  "aria-label",
+  "aria-description",
+  "aria-placeholder",
+  "aria-valuetext",
+  "aria-roledescription",
+  "aria-braillelabel",
+  "aria-brailleroledescription",
+  "placeholder",
+]);
 const DATA_URL_ATTRIBUTES = new Set(["src", "srcset", "poster", "href", "xlink:href"]);
 const BUTTON_INPUT_TYPES = new Set(["button", "submit", "reset"]);
 
@@ -60,6 +72,58 @@ function urlStart(value: string): string {
 }
 
 /**
+ * `style` with every `url(...)` whose argument is a `data:` URL replaced by `url(` + the placeholder + `)`; every other
+ * character stays. A quoted argument is read to its closing quote, so a `)` or the other quote inside an inline SVG does
+ * not end it; an unquoted one ends at the first `)`. An argument rrweb has already put the page's address in front of (it
+ * does that when a space comes before the URL) counts as a `data:` URL too. The same string when nothing changes.
+ */
+function coverStyleDataUrls(style: string): string {
+  let out = "";
+  let from = 0;
+  // No lookbehind here: a regex literal with one is a syntax error in Safari before 16.4, and would stop this whole module loading.
+  const open = /url\(\s*/gi;
+  const dataArgument = /(?:[^\s"')]*\/\s+)?(["'])?data:/iy;
+  for (let m = open.exec(style); m; m = open.exec(style)) {
+    dataArgument.lastIndex = open.lastIndex;
+    const arg = dataArgument.exec(style);
+    if (!arg) continue;
+    const quote = arg[1];
+    let end = dataArgument.lastIndex;
+    if (quote) {
+      while (end < style.length && style[end] !== quote) end += style[end] === "\\" ? 2 : 1;
+      end++;
+    } else {
+      while (end < style.length && style[end] !== ")") end++;
+    }
+    while (/\s/.test(style[end] ?? "")) end++;
+    if (style[end] === ")") end++;
+    else end = style.length;
+    out += style.slice(from, m.index) + `url(${DATA_URL_PLACEHOLDER})`;
+    from = end;
+    open.lastIndex = end;
+  }
+  return from === 0 ? style : out + style.slice(from);
+}
+
+/**
+ * What rrweb sends for a changed `style` when that is shorter than the attribute: an object of property to value, to
+ * `[value, priority]` or to `false`. Each string value goes through `coverStyleDataUrls`; the same object when nothing changes.
+ */
+function coverStyleDiff(diff: Record<string, unknown>): Record<string, unknown> {
+  let result: Record<string, unknown> | undefined;
+  for (const [property, value] of Object.entries(diff)) {
+    let next: unknown = value;
+    if (typeof value === "string") next = coverStyleDataUrls(value);
+    else if (Array.isArray(value) && typeof value[0] === "string") {
+      const first = coverStyleDataUrls(value[0]);
+      if (first !== value[0]) next = [first, ...value.slice(1)];
+    }
+    if (next !== value) (result ??= { ...diff })[property] = next;
+  }
+  return result ?? diff;
+}
+
+/**
  * `attributes` of an element as they may be kept under a mask: the same object when nothing changes. `type` is the
  * element's input type, which a change of another attribute does not carry.
  */
@@ -67,10 +131,16 @@ function coverAttributes(tag: string, type: string | undefined, attributes: Reco
   let result: Record<string, unknown> | undefined;
   const button = tag === "button" || (tag === "input" && BUTTON_INPUT_TYPES.has((type ?? "").trim().toLowerCase()));
   for (const [name, value] of Object.entries(attributes)) {
+    if (name === "style" && value && typeof value === "object") {
+      const covered = coverStyleDiff(value as Record<string, unknown>);
+      if (covered !== value) (result ??= { ...attributes })[name] = covered;
+      continue;
+    }
     if (typeof value !== "string" || value === "") continue;
-    let next = value;
+    let next: string = value;
     if (MASKED_ATTRIBUTES.has(name) || (name === "value" && button)) next = mask(value);
     else if (name === "href" && /^(mailto|tel):/i.test(urlStart(value))) next = urlStart(value).slice(0, urlStart(value).indexOf(":") + 1).toLowerCase();
+    else if (name === "style") next = coverStyleDataUrls(value);
     else if (DATA_URL_ATTRIBUTES.has(name) && (name === "srcset" ? /(^|[\s,])data:/i.test(value) : /^data:/i.test(urlStart(value)))) next = DATA_URL_PLACEHOLDER;
     if (next !== value) (result ??= { ...attributes })[name] = next;
   }
