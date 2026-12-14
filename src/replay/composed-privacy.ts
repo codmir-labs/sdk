@@ -213,6 +213,8 @@ export interface ComposedPrivacyOptions {
   /** The live node of an id, or `null`: rrweb's `record.mirror`, read at the time of the event. */
   getNode: (id: number) => Node | null;
   limit?: number;
+  /** Called once per filter, with the error, when an event is dropped because it could not be covered. */
+  onDrop?: (error: unknown) => void;
 }
 
 /** What is known of a live node: under a block, under a mask, or neither. */
@@ -229,6 +231,7 @@ export class ComposedPrivacyFilter {
   private blocked = new Set<number>();
   /** The scope of each live node seen while one event is applied; unset outside `apply`. */
   private memo: Map<Node, Scope> | null = null;
+  private reported = false;
   private readonly limit: number;
 
   constructor(private readonly options: ComposedPrivacyOptions) {
@@ -254,11 +257,23 @@ export class ComposedPrivacyFilter {
       const id = (data as { id?: unknown } | undefined)?.id;
       if (typeof id !== "number") return event;
       return id < 0 || this.isUnknown(id) || this.scopeOf(id) === "blocked" ? null : event;
-    } catch {
-      // never into the page
-      return event;
+    } catch (error) {
+      // fails closed: an event that could not be covered is dropped, never uploaded as the page wrote it, and never thrown into the page
+      this.report(error);
+      return null;
     } finally {
       this.memo = null;
+    }
+  }
+
+  /** Tells `onDrop` about the first event dropped after an error; the rest of them are not reported. */
+  private report(error: unknown): void {
+    if (this.reported) return;
+    this.reported = true;
+    try {
+      this.options.onDrop?.(error);
+    } catch {
+      // the report is not worth a throw into the page
     }
   }
 
@@ -395,16 +410,12 @@ export class ComposedPrivacyFilter {
 
   /** An attribute change of a live element under a mask, covered: the same entry when it is not under one. */
   private coverChange(entry: { id: number; attributes?: Record<string, unknown> }): typeof entry {
-    try {
-      if (!entry.attributes || this.scopeOf(entry.id) !== "masked") return entry;
-      const live = this.options.getNode(entry.id) as Element | null;
-      if (!live || live.nodeType !== ELEMENT_NODE) return entry;
-      const type = live.getAttribute("type") ?? undefined;
-      const attributes = coverAttributes(live.nodeName.toLowerCase(), type, entry.attributes);
-      return attributes === entry.attributes ? entry : { ...entry, attributes };
-    } catch {
-      return entry;
-    }
+    if (!entry.attributes || this.scopeOf(entry.id) !== "masked") return entry;
+    const live = this.options.getNode(entry.id) as Element | null;
+    if (!live || live.nodeType !== ELEMENT_NODE) return entry;
+    const type = live.getAttribute("type") ?? undefined;
+    const attributes = coverAttributes(live.nodeName.toLowerCase(), type, entry.attributes);
+    return attributes === entry.attributes ? entry : { ...entry, attributes };
   }
 
   /**
@@ -412,21 +423,17 @@ export class ComposedPrivacyFilter {
    * when it is not one. A change of the name alone gets `content: ""` too, so the player's copy loses its value.
    */
   private blankAttributes(entry: { id: number; attributes?: Record<string, unknown> }): typeof entry {
-    try {
-      const changes = entry.attributes;
-      const live = this.options.getNode(entry.id) as Element | null;
-      if (!changes || !live || live.nodeType !== ELEMENT_NODE || live.nodeName.toLowerCase() !== "meta") return entry;
-      const named = META_NAMING.some((key) => {
-        const value = key in changes ? changes[key] : live.getAttribute(key);
-        return namesToken(value);
-      });
-      if (!named) return entry;
-      const hasContent = "content" in changes || live.hasAttribute("content");
-      if (!hasContent || changes.content === "") return entry;
-      return { ...entry, attributes: { ...changes, content: "" } };
-    } catch {
-      return entry;
-    }
+    const changes = entry.attributes;
+    const live = this.options.getNode(entry.id) as Element | null;
+    if (!changes || !live || live.nodeType !== ELEMENT_NODE || live.nodeName.toLowerCase() !== "meta") return entry;
+    const named = META_NAMING.some((key) => {
+      const value = key in changes ? changes[key] : live.getAttribute(key);
+      return namesToken(value);
+    });
+    if (!named) return entry;
+    const hasContent = "content" in changes || live.hasAttribute("content");
+    if (!hasContent || changes.content === "") return entry;
+    return { ...entry, attributes: { ...changes, content: "" } };
   }
 
   /** The placeholder ids of a full snapshot. */
@@ -458,44 +465,36 @@ export class ComposedPrivacyFilter {
   /** Whether the live node of `id` sits under a block or a mask, itself included, across shadow roots and iframes. */
   private scopeOf(id: number): Scope {
     if (this.blocked.has(id)) return "blocked";
-    try {
-      const live = this.options.getNode(id);
-      if (!live) return "open";
-      const { maskSelector, blockSelector } = this.options;
-      const memo = this.memo;
-      // up to the first node already known (or the top), then down again, so a chain is walked once per event
-      const path: Node[] = [];
-      let scope: Scope = "open";
-      for (let node: Node | null = live; node; node = composedParent(node)) {
-        const known = memo?.get(node);
-        if (known) {
-          scope = known;
-          break;
-        }
-        path.push(node);
+    const live = this.options.getNode(id);
+    if (!live) return "open";
+    const { maskSelector, blockSelector } = this.options;
+    const memo = this.memo;
+    // up to the first node already known (or the top), then down again, so a chain is walked once per event
+    const path: Node[] = [];
+    let scope: Scope = "open";
+    for (let node: Node | null = live; node; node = composedParent(node)) {
+      const known = memo?.get(node);
+      if (known) {
+        scope = known;
+        break;
       }
-      for (let i = path.length - 1; i >= 0; i--) {
-        const node = path[i];
-        if (scope !== "blocked" && node.nodeType === ELEMENT_NODE) {
-          const element = node as Element;
-          if (blockSelector && element.matches(blockSelector)) scope = "blocked";
-          else if (maskSelector && element.matches(maskSelector)) scope = "masked";
-        }
-        memo?.set(node, scope);
-      }
-      return scope;
-    } catch {
-      return "open";
+      path.push(node);
     }
+    for (let i = path.length - 1; i >= 0; i--) {
+      const node = path[i];
+      if (scope !== "blocked" && node.nodeType === ELEMENT_NODE) {
+        const element = node as Element;
+        if (blockSelector && element.matches(blockSelector)) scope = "blocked";
+        else if (maskSelector && element.matches(maskSelector)) scope = "masked";
+      }
+      memo?.set(node, scope);
+    }
+    return scope;
   }
 
-  /** Whether the mirror has no live node for `id`; a mirror that throws is not "unknown". */
+  /** Whether the mirror has no live node for `id`; a mirror that throws reaches `apply`, which drops the event. */
   private isUnknown(id: number): boolean {
-    try {
-      return !this.options.getNode(id);
-    } catch {
-      return false;
-    }
+    return !this.options.getNode(id);
   }
 
   private inStyleOrScript(id: number): boolean {
@@ -503,6 +502,7 @@ export class ComposedPrivacyFilter {
       const tag = this.options.getNode(id)?.parentNode?.nodeName;
       return tag === "STYLE" || tag === "SCRIPT";
     } catch {
+      // the closed direction: not style or script text means the text is masked
       return false;
     }
   }
