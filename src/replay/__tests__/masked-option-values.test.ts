@@ -147,4 +147,59 @@ describe("option, optgroup and data values under a mask", () => {
     expect(leaked(text, ["buttonvalue-aaa"])).toEqual([]);
     expect(text).toContain(`"value":"${"*".repeat(15)}"`);
   });
+
+  it("masks exactly the named pairs: the value of an optgroup and the label of a data element stay as written", async () => {
+    const pairs: Array<[string, string, boolean]> = [
+      ["option", "value", true],
+      ["option", "label", true],
+      ["optgroup", "label", true],
+      ["optgroup", "value", false],
+      ["data", "value", true],
+      ["data", "label", false],
+    ];
+    const tags = ["option", "optgroup", "data"];
+    const text = await record(
+      () => {
+        const root = document.createElement("div");
+        root.setAttribute("data-private", "");
+        for (const stage of ["snap", "later"]) {
+          for (const tag of tags) {
+            const el = document.createElement(tag);
+            el.id = `${stage}-${tag}`;
+            if (stage === "snap") for (const [t, attr] of pairs) if (t === tag) el.setAttribute(attr, `snap-${tag}-${attr}-secret`);
+            root.appendChild(el);
+          }
+        }
+        document.body.appendChild(root);
+      },
+      () => {
+        for (const [tag, attr] of pairs) document.getElementById(`later-${tag}`)!.setAttribute(attr, `changed-${tag}-${attr}-secret`);
+      },
+    );
+    for (const [tag, attr, masked] of pairs) {
+      for (const stage of ["snap", "changed"]) {
+        const value = `${stage}-${tag}-${attr}-secret`;
+        if (masked) expect(text, `${tag} ${attr} ${stage}`).not.toContain(value);
+        else expect(text, `${tag} ${attr} ${stage}`).toContain(value);
+      }
+    }
+  });
+
+  it("a tag that is named like an object property is not a table lookup: the rest of the snapshot is still masked", async () => {
+    const text = await record(() => {
+      const root = document.createElement("div");
+      root.setAttribute("data-private", "");
+      root.innerHTML = `<p>textsecret-aaa</p><select><option value="optionsecret-bbb">t</option></select>`;
+      for (const tag of ["constructor", "__proto__"]) {
+        const el = document.createElement(tag);
+        el.setAttribute("value", `${tag}-value-secret`);
+        el.setAttribute("label", `${tag}-label-secret`);
+        root.appendChild(el);
+      }
+      document.body.appendChild(root);
+    });
+    // a lookup that threw would let the whole snapshot through as the page wrote it, so the masked text and the option's value are the check
+    expect(leaked(text, ["textsecret-aaa", "optionsecret-bbb"])).toEqual([]);
+    for (const kept of ["constructor-value-secret", "constructor-label-secret", "__proto__-value-secret", "__proto__-label-secret"]) expect(text).toContain(kept);
+  });
 });
