@@ -39,6 +39,7 @@
 
 ### Bug Fixes
 
+* **replay:** the privacy filter now drops an event it cannot cover instead of uploading it as the page wrote it. Before, an error while covering a snapshot, a mutation or an attribute change sent the text and attributes under a mask in clear. Now that event is not uploaded and the replay shows a gap at that moment; with `upload.debug` on, the first drop is logged once, without any page content.
 * **overseer:** the hover text of the `apiKey` init option and two example comments named the settings page `Settings > Codmir SDK`; it is `Settings > Integrations > Codmir SDK`. A test keeps the old path out of `src/`, `examples/` and the docs.
 * **overseer:** at page hide, an event over the keepalive limit is sent trimmed (oldest breadcrumbs first) instead of blocking the events behind it, and a send at hide reports to `onDropped` what the server refuses or drops, as a normal send does; `close()` reports every event still queued when its last send fails; `Retry-After` is read as seconds or as an HTTP date and waited out up to one hour, during which `flush()` and a page hide send nothing.
 * **replay:** a segment upload answered `401`, `403` or `404` (a revoked or forbidden key, or a server whose replay is switched off) now stops the session's uploads and its recording, as a `202` with `stored: false` does. Before, every later segment was uploaded and refused again.

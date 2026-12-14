@@ -1899,6 +1899,8 @@ CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
   text, other links, CSS with its own addresses), so still keep tokens out of the URLs of pages you record.
 - **Replay masks by default.** Every input value is masked, password fields always, and you choose what else is masked
   or not recorded at all ([selectors](#session-replay)).
+  If the privacy filter fails on an event, that event is not uploaded and the replay shows a gap at that moment; with
+  `upload.debug` on, the first such drop is logged once.
 - **Browser input breadcrumbs** (`trackInputs`, off by default) record the element and its type, never the value.
 - **Console breadcrumbs** (`trackConsole`, `error` and `warn` by default) are scrubbed of secrets (tokens, cookies, `key=value` pairs, query strings) and cut to 200 characters; emails and ids in a message stay, so keep personal data out of what you log.
 - **Source lines are Node-only.** A browser event never carries source code.
@@ -2573,7 +2575,7 @@ Importing less can only make it smaller.
 | `@codmir/sdk/nextjs/server` | 79.1 kB | 27.1 kB |
 | `@codmir/sdk/react-native` | 74.4 kB | 25.6 kB |
 | `@codmir/sdk/browser` | 91.6 kB | 31.4 kB |
-| `@codmir/sdk/replay` | 110.8 kB, plus 75.7 kB for rrweb | 36.8 kB, plus 23.4 kB for rrweb |
+| `@codmir/sdk/replay` | 111.1 kB, plus 75.7 kB for rrweb | 36.9 kB, plus 23.4 kB for rrweb |
 | `@codmir/sdk/logs` | 23.8 kB, plus 64.4 kB for its lazy chunks | 10.5 kB, plus 21.7 kB for its lazy chunks |
 | `@codmir/sdk/logs/node` | 23.0 kB | 10.0 kB, with the line parsers and the redaction they use |
 | `@codmir/sdk/logs/parse` | 13.6 kB | 6.1 kB |

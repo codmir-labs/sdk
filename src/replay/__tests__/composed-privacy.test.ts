@@ -377,7 +377,7 @@ describe("the filter on its own", () => {
     for (const event of events) expect(filter.apply(event)).toBe(event);
   });
 
-  it("an id the mirror does not know is kept as the recorder sent it, and nothing throws", async () => {
+  it("an id the mirror does not know is kept as the recorder sent it, a mirror that throws drops the event, and nothing throws", async () => {
     const { ComposedPrivacyFilter } = await import("../composed-privacy");
     const event = {
       type: 3,
@@ -392,7 +392,7 @@ describe("the filter on its own", () => {
         throw new Error("mirror gone");
       },
     });
-    expect(throwing.apply(event)).toBe(event);
+    expect(throwing.apply(event)).toBeNull();
     expect(throwing.apply({ type: 2, timestamp: 1, data: null })).toEqual({ type: 2, timestamp: 1, data: null });
   });
 });

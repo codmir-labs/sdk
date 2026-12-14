@@ -779,6 +779,10 @@ export class ReplayRecorder {
         maskSelector: rrwebPrivacy.maskTextSelector,
         blockSelector: rrwebPrivacy.blockSelector,
         getNode: (id) => record.mirror.getNode(id),
+        onDrop: (error) => {
+          if (!this.config.upload?.debug) return;
+          console.log(`[Overseer replay] the privacy filter dropped an event after an error: ${error instanceof Error ? error.message : String(error)}`);
+        },
       });
       this.stopRrweb = record({
         // rrweb resolved this event's links against the page's address of this moment, and a pushState changes that
