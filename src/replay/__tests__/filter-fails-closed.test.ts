@@ -154,6 +154,17 @@ describe("a cover step that throws drops the event", () => {
     expect(make().apply({ type: 3, timestamp: 1, data: { source: 5, id: 7, text: SECRET } } as never) === null).toBe(true);
   });
 
+  it("(f) drops the event whatever is thrown, an Error or not, and reports what was thrown", () => {
+    for (const thrown of ["mirror failed", 42, { code: 7 }, null, undefined]) {
+      drops = [];
+      getNode = () => {
+        throw thrown;
+      };
+      expect(make().apply({ type: 3, timestamp: 1, data: { source: 5, id: 7, text: SECRET } } as never) === null).toBe(true);
+      expect(drops).toEqual([thrown]);
+    }
+  });
+
   it("does not throw into the caller, and clears the memo for the next event", () => {
     const filter = make();
     const input = element(`<div data-private><input></div>`).querySelector("input")!;
