@@ -15,7 +15,8 @@
  * - under a mask, in a full snapshot, an add and an attribute change, the attributes that hold what a person wrote or
  *   picked are covered: `title`, `alt`, `placeholder`, the free-text ARIA attributes (`aria-label`, `aria-description`,
  *   `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel`, `aria-brailleroledescription`)
- *   and the `value` of a button are masked like text, an `href` of `mailto:` or `tel:` is cut to its scheme, and a `data:` URL in `src`, `srcset`,
+ *   the `value` of a button, the `value` and `label` of an `<option>`, the `label` of an `<optgroup>` and the `value` of a
+ *   `<data>` element are masked like text, an `href` of `mailto:` or `tel:` is cut to its scheme, and a `data:` URL in `src`, `srcset`,
  *   `poster`, `href` or `xlink:href`, and one inside a `style` attribute's `url(...)`, becomes one fixed placeholder. Every other attribute stays as it is;
  * - each `attributes` entry of a mutation under a block is dropped, and so is any other incremental event (input, mouse
  *   interaction, scroll, media) whose `data.id` is under a block, as the recorder drops them itself for a light-DOM
@@ -62,6 +63,12 @@ const MASKED_ATTRIBUTES = new Set([
   "aria-brailleroledescription",
   "placeholder",
 ]);
+/** Attributes masked on one kind of element only: what a person wrote in an option, an optgroup or a data element. */
+const MASKED_ATTRIBUTES_BY_TAG: Record<string, ReadonlySet<string>> = {
+  option: new Set(["value", "label"]),
+  optgroup: new Set(["label"]),
+  data: new Set(["value"]),
+};
 const DATA_URL_ATTRIBUTES = new Set(["src", "srcset", "poster", "href", "xlink:href"]);
 const BUTTON_INPUT_TYPES = new Set(["button", "submit", "reset"]);
 
@@ -130,6 +137,7 @@ function coverStyleDiff(diff: Record<string, unknown>): Record<string, unknown> 
 function coverAttributes(tag: string, type: string | undefined, attributes: Record<string, unknown>): Record<string, unknown> {
   let result: Record<string, unknown> | undefined;
   const button = tag === "button" || (tag === "input" && BUTTON_INPUT_TYPES.has((type ?? "").trim().toLowerCase()));
+  const ofTag = Object.hasOwn(MASKED_ATTRIBUTES_BY_TAG, tag) ? MASKED_ATTRIBUTES_BY_TAG[tag] : undefined;
   for (const [name, value] of Object.entries(attributes)) {
     if (name === "style" && value && typeof value === "object") {
       const covered = coverStyleDiff(value as Record<string, unknown>);
@@ -138,7 +146,7 @@ function coverAttributes(tag: string, type: string | undefined, attributes: Reco
     }
     if (typeof value !== "string" || value === "") continue;
     let next: string = value;
-    if (MASKED_ATTRIBUTES.has(name) || (name === "value" && button)) next = mask(value);
+    if (MASKED_ATTRIBUTES.has(name) || (name === "value" && button) || ofTag?.has(name)) next = mask(value);
     else if (name === "href" && /^(mailto|tel):/i.test(urlStart(value))) next = urlStart(value).slice(0, urlStart(value).indexOf(":") + 1).toLowerCase();
     else if (name === "style") next = coverStyleDataUrls(value);
     else if (DATA_URL_ATTRIBUTES.has(name) && (name === "srcset" ? /(^|[\s,])data:/i.test(value) : /^data:/i.test(urlStart(value)))) next = DATA_URL_PLACEHOLDER;

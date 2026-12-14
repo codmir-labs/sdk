@@ -154,6 +154,7 @@
 * **overseer:** `onDropped` names a dropped transaction in `eventIds`. A transaction carries its id as `event_id`, which was not read, so it was counted in `events` and its id was missing.
 * **replay:** a mask now also covers the free-text ARIA attributes `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel` and `aria-brailleroledescription`: under `[data-private]` and the other masks they are replaced by `*` for every character but a space, as `aria-label` and `aria-description` already were. They were uploaded as written.
 * **replay:** a `data:` URL inside a `style` attribute under a mask (`background-image: url(data:...)`, quoted or not, in any case, several in one attribute) is replaced by the same transparent placeholder as one in `src`, in the first snapshot and in a later change. It was uploaded as written. The rest of the style, and a `url()` that is not a `data:` URL, stay as they are.
+* **replay:** a mask now also covers the `value` and `label` of an `<option>`, the `label` of an `<optgroup>` and the `value` of a `<data>` element: under `[data-private]` or `.private` they were uploaded as the page wrote them, while the option's text was masked, so an address-book select with `value="jane@example.com" label="Jane Doe"` left the browser in clear. They are masked like `title`, in a snapshot and after a change. The `value` of `<li>` and `<meter>` stays as written: it is a number.
 
 ### Build
 
