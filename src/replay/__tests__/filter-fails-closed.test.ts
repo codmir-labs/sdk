@@ -207,6 +207,19 @@ describe("nothing else moved", () => {
     expect(out.data.texts[0].value).toBe("** **");
   });
 
+  it("masks the text of a node whose parent cannot be read, the one step that fails open to a mask", () => {
+    const text = element(`<div data-private><b>t</b></div>`).querySelector("b")!.firstChild!;
+    let looks = 0;
+    getNode = () => {
+      // the first look-up finds the scope; the second, for the style or script check, gets a node whose parent throws
+      if (looks++ === 0) return text;
+      return Object.defineProperty({}, "parentNode", { get: explode }) as Node;
+    };
+    const out = make().apply(mutation({ texts: [{ id: 3, value: "ab cd" }] })) as any;
+    expect(out.data.texts[0].value).toBe("** **");
+    expect(drops).toEqual([]);
+  });
+
   it("returns the very same event when nothing changes", () => {
     live.set(2, element("<div></div>"));
     const snapshot = optionSnapshot("plain");
