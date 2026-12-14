@@ -1431,8 +1431,9 @@ while `maskAllInputs` is on, and everywhere with `maskAllText`:
   `<style>` and `<script>` stays as it is.
 - **Masked attributes:** `title`, `alt`, `placeholder`, the free-text ARIA attributes (`aria-label`, `aria-description`,
   `aria-placeholder`, `aria-valuetext`, `aria-roledescription`, `aria-braillelabel`, `aria-brailleroledescription`), and the `value` of a
-  `<button>` or an `<input>` of type `button`, `submit` or `reset`, are replaced by `*` for every character but a space,
-  so their length shows, as the length of masked text does.
+  `<button>` or an `<input>` of type `button`, `submit` or `reset`, the `value` and `label` of an `<option>`, the `label` of an
+  `<optgroup>` and the `value` of a `<data>` element, are replaced by `*` for every character but a space,
+  so their length shows, as the length of masked text does. The `value` of an `<li>` or a `<meter>` is left as written because it is a number.
 - **Cut attributes:** an `href` that starts with `mailto:` or `tel:` (any case, after leading spaces) is cut to its scheme.
 - **Replaced attributes:** a `data:` URL in `src`, `srcset`, `poster`, `href` or `xlink:href` (a picked file's preview,
   say) is replaced by one fixed 1×1 transparent GIF, none of the original. A `data:` URL inside a `style` attribute
