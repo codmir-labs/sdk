@@ -15,15 +15,15 @@
 </p>
 
 <p align="center">
-  <a href="#typescript"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white"></a>
-  <a href="#nextjs"><img alt="Next.js 15 or later" src="https://img.shields.io/badge/Next.js-15%2B-000000?style=flat-square&logo=nextdotjs&logoColor=white"></a>
-  <a href="#express"><img alt="Express middleware" src="https://img.shields.io/badge/Express-middleware-000000?style=flat-square&logo=express&logoColor=white"></a>
-  <a href="#hono"><img alt="Hono 4 or later" src="https://img.shields.io/badge/Hono-4%2B-E36002?style=flat-square&logo=hono&logoColor=white"></a>
-  <a href="#remix"><img alt="Remix loaders and actions" src="https://img.shields.io/badge/Remix-loaders%20%26%20actions-000000?style=flat-square&logo=remix&logoColor=white"></a>
-  <a href="#react-native"><img alt="React Native 0.72 or later" src="https://img.shields.io/badge/React%20Native-0.72%2B-087EA4?style=flat-square&logo=react&logoColor=white"></a>
-  <a href="#session-replay"><img alt="Session replay with @rrweb/record 2.2.0" src="https://img.shields.io/badge/replay-%40rrweb%2Frecord%202.2.0-8B5CF6?style=flat-square"></a>
-  <a href="#tracing"><img alt="W3C traceparent" src="https://img.shields.io/badge/tracing-W3C%20traceparent-06B6D4?style=flat-square"></a>
-  <a href="#typescript"><img alt="Zod 3" src="https://img.shields.io/badge/Zod-3-3E67B1?style=flat-square&logo=zod&logoColor=white"></a>
+  <a href="#typescript"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-171717?style=flat-square&logo=typescript&logoColor=white"></a>
+  <a href="#nextjs"><img alt="Next.js 15 or later" src="https://img.shields.io/badge/Next.js-15%2B-171717?style=flat-square&logo=nextdotjs&logoColor=white"></a>
+  <a href="#express"><img alt="Express middleware" src="https://img.shields.io/badge/Express-middleware-171717?style=flat-square&logo=express&logoColor=white"></a>
+  <a href="#hono"><img alt="Hono 4 or later" src="https://img.shields.io/badge/Hono-4%2B-171717?style=flat-square&logo=hono&logoColor=white"></a>
+  <a href="#remix"><img alt="Remix loaders and actions" src="https://img.shields.io/badge/Remix-loaders%20%26%20actions-171717?style=flat-square&logo=remix&logoColor=white"></a>
+  <a href="#react-native"><img alt="React Native 0.72 or later" src="https://img.shields.io/badge/React%20Native-0.72%2B-171717?style=flat-square&logo=react&logoColor=white"></a>
+  <a href="#session-replay"><img alt="Session replay with @rrweb/record 2.2.0" src="https://img.shields.io/badge/replay-%40rrweb%2Frecord%202.2.0-171717?style=flat-square"></a>
+  <a href="#tracing"><img alt="W3C traceparent" src="https://img.shields.io/badge/tracing-W3C%20traceparent-171717?style=flat-square"></a>
+  <a href="#typescript"><img alt="Zod 3" src="https://img.shields.io/badge/Zod-3-171717?style=flat-square&logo=zod&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -261,13 +261,13 @@ With `debug: true`, `init` logs once when the release is still `unknown`, and lo
 
 | Platform | Import | Errors | Breadcrumbs | Tracing | Replay |
 | --- | --- | --- | --- | --- | --- |
-| [Browser](#browser) | `@codmir/sdk/browser` | ![auto](https://img.shields.io/badge/auto-22C55E?style=flat-square) | ![auto](https://img.shields.io/badge/auto-22C55E?style=flat-square) | ![auto](https://img.shields.io/badge/auto-22C55E?style=flat-square) when `tracesSampleRate` > 0 | ![opt-in](https://img.shields.io/badge/opt--in-8B5CF6?style=flat-square) `@codmir/sdk/replay` |
-| [Next.js](#nextjs) | `@codmir/sdk/nextjs`, `/nextjs/server` | ![auto](https://img.shields.io/badge/auto-22C55E?style=flat-square) browser, ![hook](https://img.shields.io/badge/hook-3B82F6?style=flat-square) `onRequestError` | ![auto](https://img.shields.io/badge/auto-22C55E?style=flat-square) clicks, requests, route changes, console | ![wrap](https://img.shields.io/badge/wrap-3B82F6?style=flat-square) route handlers, middleware | ![opt-in](https://img.shields.io/badge/opt--in-8B5CF6?style=flat-square) in the browser |
-| [Express](#express) | `@codmir/sdk/express` | ![middleware](https://img.shields.io/badge/middleware-3B82F6?style=flat-square) | ![middleware](https://img.shields.io/badge/middleware-3B82F6?style=flat-square) | ![middleware](https://img.shields.io/badge/middleware-3B82F6?style=flat-square) + outgoing `fetch` | n/a |
-| [Hono](#hono) | `@codmir/sdk/hono` | ![manual](https://img.shields.io/badge/manual-737373?style=flat-square) `captureException` in `onError` | ![manual](https://img.shields.io/badge/manual-737373?style=flat-square) | ![middleware](https://img.shields.io/badge/middleware-3B82F6?style=flat-square) | n/a |
-| [Remix](#remix) | `@codmir/sdk/remix`, `/remix/server` | ![hook](https://img.shields.io/badge/hook-3B82F6?style=flat-square) `handleError`, ![wrap](https://img.shields.io/badge/wrap-3B82F6?style=flat-square) loaders, actions | ![wrap](https://img.shields.io/badge/wrap-3B82F6?style=flat-square) server, ![hook](https://img.shields.io/badge/hook-3B82F6?style=flat-square) browser: clicks, requests, route changes, console | ![wrap](https://img.shields.io/badge/wrap-3B82F6?style=flat-square) | ![opt-in](https://img.shields.io/badge/opt--in-8B5CF6?style=flat-square) in the browser |
-| [React Native](#react-native) | `@codmir/sdk/react-native` | ![auto](https://img.shields.io/badge/auto-22C55E?style=flat-square) JS errors, error boundary | ![manual](https://img.shields.io/badge/manual-737373?style=flat-square) screens, app state | n/a | n/a |
-| [Node.js](#nodejs) | `@codmir/sdk` | ![manual](https://img.shields.io/badge/manual-737373?style=flat-square) | ![manual](https://img.shields.io/badge/manual-737373?style=flat-square) | ![manual](https://img.shields.io/badge/manual-737373?style=flat-square) `@codmir/sdk/tracing` | n/a |
+| [Browser](#browser) | `@codmir/sdk/browser` | ![auto](https://img.shields.io/badge/auto-171717?style=flat-square) | ![auto](https://img.shields.io/badge/auto-171717?style=flat-square) | ![auto](https://img.shields.io/badge/auto-171717?style=flat-square) when `tracesSampleRate` > 0 | ![opt-in](https://img.shields.io/badge/opt--in-171717?style=flat-square) `@codmir/sdk/replay` |
+| [Next.js](#nextjs) | `@codmir/sdk/nextjs`, `/nextjs/server` | ![auto](https://img.shields.io/badge/auto-171717?style=flat-square) browser, ![hook](https://img.shields.io/badge/hook-171717?style=flat-square) `onRequestError` | ![auto](https://img.shields.io/badge/auto-171717?style=flat-square) clicks, requests, route changes, console | ![wrap](https://img.shields.io/badge/wrap-171717?style=flat-square) route handlers, middleware | ![opt-in](https://img.shields.io/badge/opt--in-171717?style=flat-square) in the browser |
+| [Express](#express) | `@codmir/sdk/express` | ![middleware](https://img.shields.io/badge/middleware-171717?style=flat-square) | ![middleware](https://img.shields.io/badge/middleware-171717?style=flat-square) | ![middleware](https://img.shields.io/badge/middleware-171717?style=flat-square) + outgoing `fetch` | n/a |
+| [Hono](#hono) | `@codmir/sdk/hono` | ![manual](https://img.shields.io/badge/manual-171717?style=flat-square) `captureException` in `onError` | ![manual](https://img.shields.io/badge/manual-171717?style=flat-square) | ![middleware](https://img.shields.io/badge/middleware-171717?style=flat-square) | n/a |
+| [Remix](#remix) | `@codmir/sdk/remix`, `/remix/server` | ![hook](https://img.shields.io/badge/hook-171717?style=flat-square) `handleError`, ![wrap](https://img.shields.io/badge/wrap-171717?style=flat-square) loaders, actions | ![wrap](https://img.shields.io/badge/wrap-171717?style=flat-square) server, ![hook](https://img.shields.io/badge/hook-171717?style=flat-square) browser: clicks, requests, route changes, console | ![wrap](https://img.shields.io/badge/wrap-171717?style=flat-square) | ![opt-in](https://img.shields.io/badge/opt--in-171717?style=flat-square) in the browser |
+| [React Native](#react-native) | `@codmir/sdk/react-native` | ![auto](https://img.shields.io/badge/auto-171717?style=flat-square) JS errors, error boundary | ![manual](https://img.shields.io/badge/manual-171717?style=flat-square) screens, app state | n/a | n/a |
+| [Node.js](#nodejs) | `@codmir/sdk` | ![manual](https://img.shields.io/badge/manual-171717?style=flat-square) | ![manual](https://img.shields.io/badge/manual-171717?style=flat-square) | ![manual](https://img.shields.io/badge/manual-171717?style=flat-square) `@codmir/sdk/tracing` | n/a |
 
 **auto** works once `init()` has run. **hook** and **middleware** mean you export, mount or call one function. **wrap**
 means you wrap a handler. **manual** means you call the API. **opt-in** means you call `startReplay()`.
