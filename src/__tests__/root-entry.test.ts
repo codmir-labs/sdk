@@ -14,6 +14,7 @@ const ROOT_NAMES = [
   "init",
   "captureException",
   "captureMessage",
+  "captureLog",
   "setUser",
   "setTag",
   "setTags",

@@ -25,6 +25,7 @@ import {
   init as coreInit,
   captureException as coreCaptureException,
   captureMessage as coreCaptureMessage,
+  captureLog as coreCaptureLog,
   addBreadcrumb as coreAddBreadcrumb,
   flush as coreFlush,
   close as coreClose,
@@ -35,6 +36,9 @@ import {
   type UserContext,
   type Breadcrumb,
   type SeverityLevel,
+  type CaptureLogLevel,
+  type CaptureLogOptions,
+  type LogEventLevel,
 } from "../overseer/index";
 
 // =============================================================================
@@ -339,6 +343,7 @@ export {
   coreInit as init,
   coreCaptureException as captureException,
   coreCaptureMessage as captureMessage,
+  coreCaptureLog as captureLog,
   coreAddBreadcrumb as addBreadcrumb,
   coreFlush as flush,
   coreClose as close,
@@ -347,4 +352,7 @@ export {
   type UserContext,
   type Breadcrumb,
   type SeverityLevel,
+  type CaptureLogLevel,
+  type CaptureLogOptions,
+  type LogEventLevel,
 };

@@ -84,3 +84,8 @@ export function scrubEvent(event: OverseerEvent): OverseerEvent {
   if (event.breadcrumbs) out.breadcrumbs = event.breadcrumbs.map(scrubBreadcrumb);
   return out;
 }
+
+/** A copy of `data` with every string at any depth scrubbed by {@link redactSecrets}; plain objects and arrays are copied, depth is capped and cycles are cut. */
+export function scrubStrings(data: Record<string, unknown>): Record<string, unknown> {
+  return record(data);
+}

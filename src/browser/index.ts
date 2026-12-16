@@ -27,6 +27,7 @@ import {
   init as coreInit,
   captureException as coreCaptureException,
   captureMessage as coreCaptureMessage,
+  captureLog as coreCaptureLog,
   setUser as coreSetUser,
   setTags as coreSetTags,
   setFingerprint as coreSetFingerprint,
@@ -162,6 +163,7 @@ export function close(): void {
 export {
   coreCaptureException as captureException,
   coreCaptureMessage as captureMessage,
+  coreCaptureLog as captureLog,
   coreSetUser as setUser,
   coreSetTags as setTags,
   coreSetFingerprint as setFingerprint,
@@ -179,6 +181,9 @@ export type {
   UserContext,
   Breadcrumb,
   SeverityLevel,
+  CaptureLogLevel,
+  CaptureLogOptions,
+  LogEventLevel,
   CaptureContext,
 } from "../overseer/index";
 

@@ -1543,6 +1543,9 @@ when `upload.debug` is on), and the rest of its list still applies.
 is new, what is on fire and what came back. It runs on your machine: no account, no key, no network. Add `cloud` and
 the findings also arrive in your Codmir project as issues.
 
+To send log lines you choose yourself, turn on `sendLogs: true` and call `captureLog(message, options?)` (see the core options and
+functions below): that is a separate way, and the monitor still sends findings only.
+
 ```ts
 import { createLogMonitor } from '@codmir/sdk/logs';
 
@@ -1782,6 +1785,8 @@ nobody tells the monitor what happened, so nothing is taken back.
 | Method, path pattern, status, user-agent family, the hits since the last send, the last 8 batch counts, first and last seen, releases | Query strings, headers, cookies, request bodies |
 | One sample, redacted, quoted values folded, at most 300 characters | Emails, IP addresses, tokens, JWTs, `token=` values, card numbers, long ids and secrets |
 
+`captureLog` with `sendLogs: true` is the separate way to send lines you choose; the monitor still sends findings only.
+
 Redaction runs before anything is kept, and again on the event. It is stable: `redact(redact(x)) === redact(x)`. Add
 your own patterns with `redact: [/ORDER-\d{6}/]`; every match becomes `[redacted]`.
 
@@ -1878,6 +1883,10 @@ CODMIR_AUTH_TOKEN=… CODMIR_PROJECT_ID=… npx codmir-sourcemaps upload ./dist
   `Error("reset failed: token=abc123 Authorization: Bearer xyz789")` is sent as
   `reset failed: token=[secret] Authorization: Bearer [token]`, and two errors that differ only by the secret are one
   issue. Emails and IP addresses in text are not masked: a message such as `no account for ann@example.com` goes as it is.
+- **Log lines are scrubbed of secrets only.** `captureLog` masks secrets in the body and in attribute values (the same
+  rules as above: `token=abc123` becomes `token=[secret]`), but e-mails, addresses and ids stay as you wrote them. Attributes
+  named like a secret or a request (`password`, `headers`, `body`, `query`, `params`) are dropped. The server masks e-mails,
+  addresses and ids before it stores the line.
 - **URLs keep origin and path only, and a route fragment.** `fetch` and XHR breadcrumbs, navigation breadcrumbs, transactions and
   `request.url` drop the query string and every fragment but a route one: a fragment that starts with `#/` or `#!/` (a hash
   router such as `createHashHistory` or Vue's hash mode) is kept up to its first `?`, `=` or `&` (`#/access_token=abc` becomes `#/access_token`, so a router that rewrites an OAuth redirect leaks nothing), and any other fragment
@@ -2020,6 +2029,7 @@ Leave it off unless you serve that manifest. With `enabled: false` the client ne
 | `onDropped` | none | `({ events, status, reason, eventIds }) => void`, called when the server did not take events: a batch it refused, or ones it dropped behind a 200, or ones the client gave up on (`status` 0: the queue was full, the client was closed before the last try went through, or `rateLimit` held the event back). `status` 0 comes with a `reason`: `queue_full`, `closed`, `too_large`, `before_send`, `filtered` (`ignoreErrors`, `denyUrls` or `allowUrls` matched), `rate_limited`, `unserializable` (an event whose `toJSON` or getter throws), `expired` (still unsent after 24 hours) `not_configured` (the client has no `clientKey` and no `dsn`, so no event can leave; the client warns once at init) or `invalid_dsn` (the `dsn` is not an `http:` or `https:` URL, so nothing is sent; the client warns once at init); a batch the server answers with a 5xx is resent as it was; in an outage nothing is dropped, however long it lasts, and the delay between tries grows to a minute (a `Retry-After` of the server is waited out, up to an hour, and nothing is sent to it meanwhile, by `flush()` or by a page hide); a send at page hide reports the same answers; when `close()` makes its last send and it fails, or the server's wait is still running, every event still queued is reported as `closed`. Only when the server keeps refusing a batch while it takes other requests (5 answers of 5xx, and a 2xx to something else since the one before) is the batch split in half, and a single event is dropped with that `status` and the reason `retry_exhausted`; network errors, timeouts, 408 and 429 are retried with no limit on tries; the server's own reasons (such as `payment_required`) come with its status. `eventIds` are the ids `captureEvent` returned for them, and a transaction's `event_id` |
 | `rateLimit` | `{ perGroupPerMinute: 10, perMinute: 100 }` | Caps `error` and `message` events per rolling minute: so many of one group (the event's own `fingerprint`, else the default one) and so many in all. The rest are not sent; `onDropped` hears them as `rate_limited` (`status` 0), in one call a second at most, and on `close()`. It runs after `beforeSend`, so an event the app dropped never counts. Transactions are never capped. `false` turns it off |
 | `sendDefaultPii` | `false` | Off: an event carries only the user's `id` and `username` (the `email` when there is no `id`), and Express adds no `clientIp`. On: every key of the user is sent, `email` and `ip_address` included, except a key that names a secret, and Express adds `clientIp`. Applied before `beforeSend` |
+| `sendLogs` | `false` | On: `captureLog(message, options?)` queues one log line in the same batches as errors. Off: it does nothing. The log monitor of `@codmir/sdk/logs` does not use it |
 | `initialUser` | none | The user from the first event on |
 | `initialTags` | `{}` | Tags from the first event on |
 | `includeSourceContext` | `true` | Node only: source lines around the first three in-app frames |
@@ -2065,6 +2075,7 @@ back to `CODMIR_API_KEY`. The AI-call monitoring options that used to be listed 
 | `init(config)` | Creates the client. Call it once; each call replaces the client |
 | `captureException(error, context?)` | Sends an error (anything thrown; a non-`Error` is wrapped). Returns the event id, or `''` before `init`, when disabled or sampled out. Your call is mechanism `generic`, handled, level `error`; a `handled` or `mechanism` key in `context` is plain data in `extra` and changes neither. The integrations send the errors they catch on their own (`window` errors, unhandled rejections, server and framework errors, React Native's global handler) as unhandled, with their own mechanism, and a React Native fatal at level `fatal` |
 | `captureMessage(message, level = 'info')` | Sends a message event at `fatal`, `error`, `warning`, `info` or `debug` |
+| `captureLog(message, { level?, attributes? })` | With `sendLogs: true`, queues one log line (`trace`, `debug`, `info` (default), `warn`, `error` or `fatal`; `warning` is sent as `warn`, any other word as `info`) and returns its event id, `""` when nothing was queued. The body is cut to 32,768 characters; at most 64 attributes, a key at most 128 characters, a string value at most 1,024, an array at most 100 items, depth 6. Never throws |
 | `setUser(user \| null)` | `{ id, email, username, ip_address, ... }` on every later event; unless `sendDefaultPii` is on, only the `id` and `username` are sent (the `email` when there is no `id`). Inside a server request (see [Express](#express)) it is that request's user only |
 | `setTag(key, value)`, `setTags(tags)` | String tags on every later event and transaction |
 | `addBreadcrumb(breadcrumb)` | `{ category, message, data, level, type }`; the last 20 are kept, the same 20 an error carries |
@@ -2171,10 +2182,10 @@ Each framework's `init()` takes the core options plus its own:
 | Send delay | At most 1 s after the first unsent capture, or at once when a batch is full | `enqueue()` |
 | Repeats | 10 per group and 100 in all per minute; the rest are not sent | `rateLimit` |
 | Events per request | 100 | `MAX_BATCH_EVENTS` |
-| Queue | 1,000 errors and messages plus 200 transactions, about 5 MB in all; over a cap the oldest of that type are dropped, over the bytes the oldest transactions first | `MAX_QUEUE_SIZE`, `MAX_QUEUED_TRANSACTIONS`, `MAX_QUEUE_BYTES` |
+| Queue | 1,000 errors and messages plus 200 transactions and 200 log lines, about 5 MB in all; over a cap the oldest of that type are dropped, over the bytes the oldest log lines first, then the oldest transactions | `MAX_QUEUE_SIZE`, `MAX_QUEUED_TRANSACTIONS`, `MAX_QUEUED_LOGS`, `MAX_QUEUE_BYTES` |
 | Retry | Network error, 5xx, 408 and 429; 1 s doubling to 60 s, or `Retry-After` (seconds or an HTTP date, up to 1 h) when longer | `retryDelayMs()`, `isRetryableStatus()` |
 | Not retried | Any other 4xx | `isRetryableStatus()` |
-| Page hide | `pagehide` or `visibilitychange` to hidden sends the queue with `keepalive`, within one 60,000-byte budget shared with the replay; a batch that does not fit stays queued, and an event over the limit alone loses its oldest breadcrumbs, or is reported `too_large` | `flushOnHide()` |
+| Page hide | `pagehide` or `visibilitychange` to hidden sends the queue with `keepalive`, within one 60,000-byte budget shared with the replay; log lines stay queued and go in the next normal flush (a batch already pending goes whole, logs it holds included); a batch that does not fit stays queued, and an event over the limit alone loses its oldest breadcrumbs, or is reported `too_large` | `flushOnHide()` |
 | Breadcrumbs | The last 20 (the server keeps an error's last 20) | `addBreadcrumb()` |
 | Repeated breadcrumb | One identical to the newest (same category, level and message) raises its `data.count` instead of adding another | `addRepeatedBreadcrumb()` |
 | Spans per transaction | 1,000 | `MAX_SPANS_PER_TRANSACTION` |
@@ -2566,27 +2577,27 @@ Importing less can only make it smaller.
 
 | Entry | Minified | Minified + gzip |
 | --- | --- | --- |
-| `@codmir/sdk` | 139.7 kB, 59.5 kB of it zod | 41.1 kB |
+| `@codmir/sdk` | 141.9 kB, 59.5 kB of it zod | 41.8 kB |
 | `@codmir/sdk/client` | 5.3 kB | 1.8 kB |
 | `@codmir/sdk/types` | 60.4 kB, 59.4 kB of it zod | 14.4 kB |
-| `@codmir/sdk/overseer` | 72.2 kB | 24.7 kB |
-| `@codmir/sdk/tracing` | 80.6 kB | 27.4 kB |
-| `@codmir/sdk/nextjs` | 85.9 kB | 29.5 kB |
-| `@codmir/sdk/nextjs/server` | 79.1 kB | 27.1 kB |
-| `@codmir/sdk/react-native` | 74.4 kB | 25.6 kB |
-| `@codmir/sdk/browser` | 91.6 kB | 31.4 kB |
-| `@codmir/sdk/replay` | 111.1 kB, plus 75.7 kB for rrweb | 36.9 kB, plus 23.4 kB for rrweb |
-| `@codmir/sdk/logs` | 23.8 kB, plus 64.4 kB for its lazy chunks | 10.5 kB, plus 21.7 kB for its lazy chunks |
+| `@codmir/sdk/overseer` | 74.5 kB | 25.3 kB |
+| `@codmir/sdk/tracing` | 82.8 kB | 28.0 kB |
+| `@codmir/sdk/nextjs` | 88.1 kB | 30.2 kB |
+| `@codmir/sdk/nextjs/server` | 81.2 kB | 27.8 kB |
+| `@codmir/sdk/react-native` | 76.5 kB | 26.2 kB |
+| `@codmir/sdk/browser` | 93.8 kB | 32.0 kB |
+| `@codmir/sdk/replay` | 113.3 kB, plus 75.7 kB for rrweb | 37.5 kB, plus 23.4 kB for rrweb |
+| `@codmir/sdk/logs` | 23.8 kB, plus 66.6 kB for its lazy chunks | 10.5 kB, plus 22.4 kB for its lazy chunks |
 | `@codmir/sdk/logs/node` | 23.0 kB | 10.0 kB, with the line parsers and the redaction they use |
 | `@codmir/sdk/logs/parse` | 13.6 kB | 6.1 kB |
-| `@codmir/sdk/express` | 83.6 kB | 28.6 kB |
-| `@codmir/sdk/hono` | 79.4 kB | 27.2 kB |
-| `@codmir/sdk/remix` | 85.2 kB | 29.0 kB |
-| `@codmir/sdk/remix/server` | 79.0 kB | 27.1 kB |
-| `@codmir/sdk/verify` | 76.1 kB | 26.1 kB |
+| `@codmir/sdk/express` | 85.7 kB | 29.3 kB |
+| `@codmir/sdk/hono` | 81.6 kB | 27.9 kB |
+| `@codmir/sdk/remix` | 87.4 kB | 29.7 kB |
+| `@codmir/sdk/remix/server` | 81.2 kB | 27.8 kB |
+| `@codmir/sdk/verify` | 78.3 kB | 26.8 kB |
 | `@codmir/sdk/feedback` | 8.9 kB | 3.8 kB, with the URL helpers it shares with tracing and the SDK version |
 | `@codmir/sdk/report` | 3.2 kB | 1.5 kB |
-| `codmir-logs` (the command, a Node program, not a page's bundle) | 117.8 kB | 43.3 kB |
+| `codmir-logs` (the command, a Node program, not a page's bundle) | 120.0 kB | 44.1 kB |
 
 The root's number holds zod only because it exports the two schemas, `CreateTicketSchema` and `CreateAgentTaskSchema`; an app
 that imports `CodmirClient` alone gets 5.4 kB minified (1.8 kB gzip), with no zod.

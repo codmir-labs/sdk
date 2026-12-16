@@ -20,6 +20,7 @@ import {
   init as coreInit,
   captureException as coreCaptureException,
   captureMessage as coreCaptureMessage,
+  captureLog as coreCaptureLog,
   setUser as coreSetUser,
   setTag as coreSetTag,
   setTags as coreSetTags,
@@ -389,12 +390,16 @@ export {
   type UserContext,
   type Breadcrumb,
   type SeverityLevel,
+  type CaptureLogLevel,
+  type CaptureLogOptions,
+  type LogEventLevel,
   type CaptureContext,
 } from "../overseer/index";
 
 // The same functions under the plain names an error-tracking SDK usually exports
 export const captureException = coreCaptureException;
 export const captureMessage = coreCaptureMessage;
+export const captureLog = coreCaptureLog;
 export const setUser = coreSetUser;
 export const setTag = coreSetTag;
 export const setTags = coreSetTags;
