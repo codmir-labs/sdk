@@ -611,6 +611,25 @@ describe("(n) an onDropped hook that logs", () => {
     expect(inHook).toBe(hookCalls);
     c.close();
   });
+
+  it.each([
+    ["only counts", () => {}],
+    ["throws", () => { throw new Error("app bug"); }],
+  ] as Array<[string, () => void]>)("a log call works again after the report, when the hook %s", { timeout: 5000 }, async (_name, hook) => {
+    respond = down;
+    const onDropped = vi.fn(hook);
+    const { c } = client({ onDropped });
+    const ids = Array.from({ length: 250 }, (_, i) => c.captureLog(`line ${i}`));
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(onDropped).toHaveBeenCalled();
+    const id = c.captureLog("after the report");
+    expect(id).not.toBe("");
+    respond = ok;
+    const lines = (await sent(c)).map((l) => l.event_id);
+    expect(lines).toContain(id);
+    expect(lines).toContain(ids[249]);
+    c.close();
+  });
 });
 
 describe("(l) every entry", () => {
