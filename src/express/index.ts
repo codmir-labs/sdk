@@ -33,6 +33,7 @@ import {
   init as coreInit,
   captureException as coreCaptureException,
   captureMessage as coreCaptureMessage,
+  captureLog as coreCaptureLog,
   setUser as coreSetUser,
   setTag as coreSetTag,
   setTags as coreSetTags,
@@ -526,12 +527,16 @@ export {
   type UserContext,
   type Breadcrumb,
   type SeverityLevel,
+  type CaptureLogLevel,
+  type CaptureLogOptions,
+  type LogEventLevel,
   type CaptureContext,
 } from "../overseer/index";
 
 // Alias core functions for direct use
 export const captureException = coreCaptureException;
 export const captureMessage = coreCaptureMessage;
+export const captureLog = coreCaptureLog;
 export const setUser = coreSetUser;
 export const setTag = coreSetTag;
 export const setTags = coreSetTags;

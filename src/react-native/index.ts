@@ -30,6 +30,7 @@ import {
   init as coreInit,
   captureException as coreCaptureException,
   captureMessage as coreCaptureMessage,
+  captureLog as coreCaptureLog,
   setUser as coreSetUser,
   setTags as coreSetTags,
   addBreadcrumb as coreAddBreadcrumb,
@@ -297,6 +298,7 @@ export function createErrorBoundary(React: any): React.ComponentClass<ErrorBound
 export {
   coreCaptureException as captureException,
   coreCaptureMessage as captureMessage,
+  coreCaptureLog as captureLog,
   coreSetUser as setUser,
   coreSetTags as setTags,
   coreAddBreadcrumb as addBreadcrumb,
@@ -309,6 +311,9 @@ export type {
   UserContext,
   Breadcrumb,
   SeverityLevel,
+  CaptureLogLevel,
+  CaptureLogOptions,
+  LogEventLevel,
 } from "../overseer/index";
 
 /**
