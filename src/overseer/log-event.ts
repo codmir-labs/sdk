@@ -39,8 +39,6 @@ export const MAX_LOG_ATTRIBUTE_KEY_CHARS = 128;
 export const MAX_LOG_VALUE_CHARS = 1024;
 /** Items of one array in `attributes`. */
 export const MAX_LOG_ARRAY_ITEMS = 100;
-/** Depth of `attributes`, the depth `sanitizeExtra` allows. */
-const MAX_LOG_DEPTH = 6;
 const CLIP_NOTE = "…[clipped]";
 
 const LEVELS: ReadonlySet<string> = new Set(["trace", "debug", "info", "warn", "error", "fatal"]);
@@ -83,7 +81,6 @@ function limitValue(value: unknown, depth: number): unknown {
     case "object": {
       if (value === null) return null;
       if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
-      if (depth >= MAX_LOG_DEPTH) return "[Truncated]";
       if (Array.isArray(value)) {
         const out: unknown[] = [];
         for (const item of value.slice(0, MAX_LOG_ARRAY_ITEMS)) out.push(limitValue(item, depth + 1) ?? null);
@@ -105,7 +102,7 @@ function limitEntries(source: Record<string, unknown>, depth: number): Record<st
     const value = limitValue(raw, depth);
     if (value === undefined) continue;
     const key = clipKey(rawKey);
-    if (!(key in out)) kept++;
+    if (!Object.prototype.hasOwnProperty.call(out, key)) kept++;
     out[key] = value;
   }
   return out;
@@ -118,6 +115,7 @@ function limitEntries(source: Record<string, unknown>, depth: number): Record<st
  */
 export function logAttributes(attributes: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
   if (!attributes || typeof attributes !== "object" || Array.isArray(attributes)) return undefined;
+  // The two steps before cap the depth (at 6, with `[Truncated]`), so `limitValue` needs no depth check.
   const scrubbed = scrubStrings(sanitizeExtra(attributes));
   const out = limitEntries(scrubbed, 1);
   return Object.keys(out).length > 0 ? out : undefined;

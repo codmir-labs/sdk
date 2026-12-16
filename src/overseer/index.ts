@@ -604,6 +604,8 @@ class OverseerClient {
   private extras: Record<string, unknown> = {};
   private breadcrumbs: Breadcrumb[] = [];
   private eventQueue: QueuedEvent[] = [];
+  /** Above 0 while the app's `onDropped` hook runs. */
+  private inDroppedHook = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   // Bytes queued since the last send started: a full batch leaves at once.
   private queuedBytes = 0;
@@ -882,7 +884,8 @@ class OverseerClient {
    */
   captureLog(message: string, options?: CaptureLogOptions): string {
     try {
-      if (!this.config.sendLogs || !this.config.enabled || this.closed) return "";
+      // A log the SDK drops calls `onDropped`; a hook that logged would queue a line that drops the next oldest, and so on without end.
+      if (!this.config.sendLogs || !this.config.enabled || this.closed || this.inDroppedHook > 0) return "";
       const eventId = generateId();
       let attributes: Record<string, unknown> | undefined;
       try {
@@ -891,7 +894,8 @@ class OverseerClient {
         // attributes that cannot be read (a throwing getter) are left out; the line still goes
       }
       const { trace } = traceContext();
-      const tracePair = trace && /^[0-9a-f]{32}$/.test(trace.trace_id) && /^[0-9a-f]{16}$/.test(trace.span_id) ? trace : undefined;
+      const tracePair =
+        trace && /^[0-9a-f]{32}$/.test(trace.trace_id) && /^[0-9a-f]{16}$/.test(trace.span_id) && !/^0+$/.test(trace.trace_id) && !/^0+$/.test(trace.span_id) ? trace : undefined;
       const line: LogEvent = {
         type: "log",
         event_id: eventId,
@@ -1890,10 +1894,13 @@ class OverseerClient {
       const { id, event_id } = (e ?? {}) as { id?: string; event_id?: string };
       return id || event_id ? [(id || event_id) as string] : [];
     });
+    this.inDroppedHook++;
     try {
       this.config.onDropped?.({ events, status, ...(typeof reason === "string" ? { reason } : {}), ...(eventIds?.length ? { eventIds } : {}) });
     } catch {
       // the app's hook never breaks the sending
+    } finally {
+      this.inDroppedHook--;
     }
   }
 
@@ -2012,61 +2019,67 @@ class OverseerClient {
     // so one that already held log lines still carried them.
     const queued = this.eventQueue;
     this.eventQueue = queued.filter((e) => e.type !== "log");
-    while (this.eventQueue.length > 0) {
-      let size = 300;
-      let n = 0;
-      while (n < this.eventQueue.length && n < MAX_BATCH_EVENTS) {
-        let bytes: number;
-        try {
-          bytes = wireEventBytes(this.eventQueue[n]);
-        } catch (err) {
-          this.unserializable(this.eventQueue.splice(n, 1)[0], err);
-          continue;
+    try {
+      while (this.eventQueue.length > 0) {
+        let size = 300;
+        let n = 0;
+        while (n < this.eventQueue.length && n < MAX_BATCH_EVENTS) {
+          let bytes: number;
+          try {
+            bytes = wireEventBytes(this.eventQueue[n]);
+          } catch (err) {
+            this.unserializable(this.eventQueue.splice(n, 1)[0], err);
+            continue;
+          }
+          size += bytes + 1;
+          if (n > 0 && size > KEEPALIVE_MAX_BYTES) break;
+          n++;
         }
-        size += bytes + 1;
-        if (n > 0 && size > KEEPALIVE_MAX_BYTES) break;
-        n++;
-      }
-      if (n === 0) continue; // everything it looked at was unserializable and has been dropped
-      let batch = this.eventQueue.slice(0, n);
-      let body = this.body(batch);
-      // An event that cannot fit the limit alone loses breadcrumbs, oldest first, as on the normal path, or is dropped
-      // when none are left to lose. Behind it the queue goes on.
-      const original = batch[0];
-      let fitted: QueuedEvent | undefined;
-      if (n === 1 && utf8Bytes(body) > KEEPALIVE_MAX_BYTES) {
-        const base = utf8Bytes(this.body([]));
-        // It keeps room for a small event right behind it, so one oversize event does not use the whole budget alone.
-        let behind = 0;
-        try {
-          behind = this.eventQueue.length > 1 ? base + wireEventBytes(this.eventQueue[1]) : 0;
-        } catch {
-          // the loop above drops it when it gets there
+        if (n === 0) continue; // everything it looked at was unserializable and has been dropped
+        let batch = this.eventQueue.slice(0, n);
+        let body = this.body(batch);
+        // An event that cannot fit the limit alone loses breadcrumbs, oldest first, as on the normal path, or is dropped
+        // when none are left to lose. Behind it the queue goes on.
+        const original = batch[0];
+        let fitted: QueuedEvent | undefined;
+        if (n === 1 && utf8Bytes(body) > KEEPALIVE_MAX_BYTES) {
+          const base = utf8Bytes(this.body([]));
+          // It keeps room for a small event right behind it, so one oversize event does not use the whole budget alone.
+          let behind = 0;
+          try {
+            behind = this.eventQueue.length > 1 ? base + wireEventBytes(this.eventQueue[1]) : 0;
+          } catch {
+            // the loop above drops it when it gets there
+          }
+          if (behind > KEEPALIVE_MAX_BYTES / 2) behind = 0;
+          fitted = (behind > 0 ? fitEventToBytes(original, KEEPALIVE_MAX_BYTES - base - behind) : null) ?? fitEventToBytes(original, KEEPALIVE_MAX_BYTES - base) ?? undefined;
+          if (!fitted) {
+            this.eventQueue.shift();
+            this.log("Event is over the keepalive limit with no breadcrumbs left; dropping it");
+            this.tellDropped(1, 0, "too_large", [original]);
+            continue;
+          }
+          batch = [fitted];
+          body = this.body(batch);
         }
-        if (behind > KEEPALIVE_MAX_BYTES / 2) behind = 0;
-        fitted = (behind > 0 ? fitEventToBytes(original, KEEPALIVE_MAX_BYTES - base - behind) : null) ?? fitEventToBytes(original, KEEPALIVE_MAX_BYTES - base) ?? undefined;
-        if (!fitted) {
-          this.eventQueue.shift();
-          this.log("Event is over the keepalive limit with no breadcrumbs left; dropping it");
-          this.tellDropped(1, 0, "too_large", [original]);
-          continue;
+        // The SDK's keepalive budget is shared with the replay: a batch that does not fit stays queued, and the normal
+        // flush sends it, without keepalive, if the page lives. A trimmed event is kept in full until its request is made.
+        const release = claimKeepalive(utf8Bytes(body));
+        if (!release) break;
+        this.eventQueue.splice(0, n);
+        if (fitted) {
+          const at = this.queuedAt.get(original);
+          if (at !== undefined) this.queuedAt.set(fitted, at);
         }
-        batch = [fitted];
-        body = this.body(batch);
+        this.sendOnHide(batch, body, release);
       }
-      // The SDK's keepalive budget is shared with the replay: a batch that does not fit stays queued, and the normal
-      // flush sends it, without keepalive, if the page lives. A trimmed event is kept in full until its request is made.
-      const release = claimKeepalive(utf8Bytes(body));
-      if (!release) break;
-      this.eventQueue.splice(0, n);
-      if (fitted) {
-        const at = this.queuedAt.get(original);
-        if (at !== undefined) this.queuedAt.set(fitted, at);
-      }
-      this.sendOnHide(batch, body, release);
+    } finally {
+      // The logs go back in their place even if the loop threw. An event captured while it ran (an `onDropped` hook may
+      // capture one) is in the live queue and not in `queued`: it goes behind them, never lost.
+      const left = new Set(this.eventQueue);
+      const known = new Set(queued);
+      this.eventQueue = [...queued.filter((e) => e.type === "log" || left.has(e)), ...this.eventQueue.filter((e) => !known.has(e))];
     }
-    const left = new Set(this.eventQueue);
-    this.eventQueue = queued.filter((e) => e.type === "log" || left.has(e));
     if (this.eventQueue.length > 0 || this.pendingBatches.length > 0) {
       this.queuedBytes = this.eventQueue.reduce((sum, event) => {
         try {

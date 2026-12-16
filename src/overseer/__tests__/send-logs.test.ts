@@ -168,6 +168,25 @@ describe("(b) the line", () => {
     expect(lines[1].span_id).toMatch(/^[0-9a-f]{16}$/);
     c.close();
   });
+
+  it("a trace id the server would refuse (upper case) is left off, with its span id", async () => {
+    const { getActiveSpan, startSpan } = await import("../../tracing/index");
+    const { c } = client();
+    startSpan({ name: "work", op: "task" }, () => {
+      (getActiveSpan() as any).traceId = "A".repeat(32);
+      c.captureLog("upper case");
+      (getActiveSpan() as any).traceId = "0".repeat(32);
+      c.captureLog("all zero");
+    });
+    const lines = await sent(c);
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).not.toHaveProperty("trace_id");
+      expect(line).not.toHaveProperty("span_id");
+      expect(LogEventSchema.safeParse(line).success).toBe(true);
+    }
+    c.close();
+  });
 });
 
 describe("(c) the schema", () => {
@@ -246,6 +265,31 @@ describe("(e) limits, on both sides", () => {
     const line = await oneLine({ a: Array.from({ length: 100 }, (_, i) => i), b: Array.from({ length: 101 }, (_, i) => i) });
     expect(line.attributes.a).toHaveLength(100);
     expect(line.attributes.b).toEqual(Array.from({ length: 100 }, (_, i) => i));
+  });
+
+  it("keys: names every object inherits do not slip past the cap of 64", async () => {
+    const inherited = ["constructor", "toString", "valueOf", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"];
+    const input = Object.fromEntries([...inherited, ...Array.from({ length: 64 }, (_, i) => `k${i}`)].map((k, i) => [k, i]));
+    const line = await oneLine(input);
+    expect(Object.keys(line.attributes)).toEqual(Object.keys(input).slice(0, 64));
+    expect(Object.keys(line.attributes)).toHaveLength(64);
+    expect(LogEventSchema.safeParse(line).success).toBe(true);
+  });
+
+  it("keys: a __proto__ key from JSON.parse is dropped and leaves the prototype of the attributes alone", async () => {
+    const line = await oneLine(JSON.parse('{"__proto__":{"x":1},"ok":1}'));
+    expect(Object.keys(line.attributes)).toEqual(["ok"]);
+    expect(Object.getPrototypeOf(line.attributes)).toBe(Object.prototype);
+    expect(line.attributes.x).toBeUndefined();
+    expect(LogEventSchema.safeParse(line).success).toBe(true);
+  });
+
+  it("service and release over 64 characters and environment over 32 are cut, and the line parses", async () => {
+    const line = await oneLine(undefined, "m", undefined, { service: "s".repeat(80), environment: "e".repeat(40), release: "r".repeat(80) });
+    expect(line.service).toBe("s".repeat(64));
+    expect(line.environment).toBe("e".repeat(32));
+    expect(line.release).toBe("r".repeat(64));
+    expect(LogEventSchema.safeParse(line).success).toBe(true);
   });
 
   it("depth: an object six levels down is replaced, as in extra", async () => {
@@ -499,6 +543,35 @@ describe("(k) page hide", () => {
     c.close();
   });
 
+  it("an event the app captures from onDropped during the hide flush is kept, and the logs stay queued", async () => {
+    const { claimKeepalive, KEEPALIVE_MAX_BYTES } = await import("../keepalive");
+    let hookId = "";
+    const onDropped = vi.fn((d: any) => {
+      if (d.reason === "too_large") hookId = c.captureMessage("from the hook");
+    });
+    const { c } = client({ onDropped });
+    // Clipping cuts only long strings and arrays, so 1,000 values of 100 characters stay over the keepalive limit with no breadcrumbs.
+    c.captureException(new Error("huge"), { extra: Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`k${i}`, "v".repeat(100)])) });
+    const l1 = c.captureLog("one");
+    const l2 = c.captureLog("two");
+    // The budget is used up, so the loop breaks right after the drop, with the hook's message still queued.
+    const held = claimKeepalive(KEEPALIVE_MAX_BYTES - 100)!;
+    expect(held).not.toBeNull();
+    try {
+      await hide();
+    } finally {
+      held();
+    }
+    expect(onDropped).toHaveBeenCalledWith(expect.objectContaining({ reason: "too_large" }));
+    expect(hookId).not.toBe("");
+    expect(calls).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1500);
+    const all = wireOf();
+    expect(all.filter((e) => e.type === "message").map((e) => e.id)).toEqual([hookId]);
+    expect(logsOf().map((l) => l.event_id)).toEqual([l1, l2]);
+    c.close();
+  });
+
   it("a pending batch that already holds logs goes whole", async () => {
     respond = down;
     const { c } = client();
@@ -511,6 +584,31 @@ describe("(k) page hide", () => {
     const keepalive = calls.filter((x) => x.keepalive);
     expect(keepalive).toHaveLength(1);
     expect(logsOf(keepalive).map((l) => l.event_id)).toEqual([l1]);
+    c.close();
+  });
+});
+
+describe("(n) an onDropped hook that logs", () => {
+  it("cannot feed on its own drops: 250 logs, network down, the hook calls captureLog", { timeout: 5000 }, async () => {
+    respond = down;
+    let inHook = 0;
+    const onDropped = vi.fn(() => {
+      inHook++;
+      expect(c.captureLog("the sdk dropped a line")).toBe("");
+    });
+    const { c } = client({ onDropped });
+    const ids = Array.from({ length: 250 }, (_, i) => c.captureLog(`line ${i}`));
+    await vi.advanceTimersByTimeAsync(1100);
+    const dropped = () => onDropped.mock.calls.flatMap(([d]: any[]) => d.eventIds ?? []) as string[];
+    expect(new Set(dropped())).toEqual(new Set(ids.slice(0, 50)));
+    expect(dropped()).toHaveLength(50);
+    const hookCalls = onDropped.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(onDropped.mock.calls.length).toBe(hookCalls);
+    respond = ok;
+    const lines = await sent(c);
+    expect(lines.map((l) => l.event_id)).toEqual(ids.slice(50));
+    expect(inHook).toBe(hookCalls);
     c.close();
   });
 });
