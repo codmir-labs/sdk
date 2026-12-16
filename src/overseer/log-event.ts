@@ -98,7 +98,7 @@ function limitEntries(source: Record<string, unknown>, depth: number): Record<st
   let kept = 0;
   for (const [rawKey, raw] of Object.entries(source)) {
     if (kept >= MAX_LOG_ATTRIBUTES) break;
-    if (rawKey === "" || rawKey === "__proto__") continue;
+    if (rawKey === "") continue;
     const value = limitValue(raw, depth);
     if (value === undefined) continue;
     const key = clipKey(rawKey);
