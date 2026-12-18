@@ -1,4 +1,4 @@
-## Unreleased
+# [3.0.0](https://github.com/codmir-labs/sdk/compare/v2.0.1...v3.0.0) (2026-12-18)
 
 ### ⚠ BREAKING CHANGES
 
