@@ -2790,7 +2790,7 @@ To [`packages/agent-kit`](packages/agent-kit), a private workspace in this repo 
 | [`examples/log-read/`](examples/log-read) | Nine small logs (JSON lines, pino, Vercel, Railway, the journal, an access log, text, a container's output) with one planted bug, and `codmir-logs` finding it with the network refused |
 | [`examples/nextjs-build/`](examples/nextjs-build) | A Next.js app that imports `@codmir/sdk/nextjs` in a client component, `app/error.tsx`, `pages/_app.tsx` and an `instrumentation.ts` next to a middleware, and must build |
 | [`packages/agent-kit/`](packages/agent-kit) | `@codmir/agent-kit`: agent runtime, council, serverless, task-runner protocol, AI-call monitoring, MCP client and framework task helpers; private, never published |
-| [`scripts/`](scripts) | `check-dist-types.mjs`: every export target exists after a build |
+| [`scripts/`](scripts) | `check-dist-types.mjs`: every export target exists after a build; `check-pack.mjs`: every one is in the package `npm pack` would make |
 | [`docs/assets/`](docs/assets) | This page's hero and icons |
 | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Typecheck, lint, tests, build and dist checks on Node 20, 22, 24 and 26, and the example smoke and the Next.js build smoke on Node 20, on every push and pull request to `main`; the release job, with semantic-release, runs only when a maintainer dispatches the workflow by hand ([Releasing](#releasing)) |
 | [`.github/release/`](.github/release) | The semantic-release plugins: `no-downgrade.cjs` refuses a version not above npm `latest`, and `export-guard.cjs` makes a release a major when an export of the last release is gone; with their tests and those of the release job |
@@ -2818,6 +2818,7 @@ npm test
 | `npm run lint` | ESLint over `src/` |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run check:dist` | Every file the `exports` map points at exists in `dist` |
+| `npm run check:pack` | Every file `package.json` names is in the package `npm pack` would make, and each `types` target is a declaration file; `node scripts/check-pack.mjs --tarball <file>` checks a package file that already exists |
 | `npm run check:words` | No ticket key, private name or personal address in a tracked file or its name; CI runs it |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and report bugs in
@@ -2827,7 +2828,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and report
 
 A push or a merge to `main` runs the CI checks and never releases. A maintainer releases by hand: in GitHub
 Actions, run the **CI** workflow on `main` (**Run workflow**, or `gh workflow run ci.yml --ref main`). Once the build
-matrix passes, the release job runs semantic-release. It takes the next version from the conventional commits since
+matrix passes, the release job builds the package again, runs `npm run check:dist` and `npm run check:pack`, and then
+runs semantic-release. It takes the next version from the conventional commits since
 the last `v*` tag, updates `CHANGELOG.md` and `package.json`, tags the release, publishes it to npm and creates a
 GitHub release. Releases go through that workflow and nothing else: no script of this repository publishes to npm. The package sets `publishConfig.provenance`, so the release carries a provenance attestation; a publish run outside GitHub Actions needs `--provenance=false`.
 

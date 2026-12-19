@@ -39,6 +39,8 @@ jobs:
       - run: npm run check:size
         if: matrix.node-version == 22
       - run: npm run check:dist
+      # The same files, read from the list npm would pack: a path that is on disk but outside `files` fails here.
+      - run: npm run check:pack
       # The dist cases in root-entry.test.ts skip without a build, so run them after one.
       - run: npx vitest run src/__tests__/root-entry.test.ts
       # One client for every entry point, under require and under import: each case in a new Node process.
@@ -155,6 +157,9 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      # semantic-release tags and commits before it publishes, so a package that lacks a file must stop here.
+      - run: npm run check:dist
+      - run: npm run check:pack
 
       - name: Release
         env:

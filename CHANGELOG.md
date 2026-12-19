@@ -1,3 +1,9 @@
+## Unreleased
+
+### Build
+
+* **release:** `npm run check:pack` lists the files `npm pack` would publish and fails when a file that `package.json` names (`main`, `module`, `types`, a `bin` or a target of `exports`) is not in the list, or when a `types` target is not a declaration file. `npm run check:dist` asks only whether the file is on disk, so a types path outside `files` passed it. The release job runs both checks before semantic-release, `prepublishOnly` runs both after the build, and `node scripts/check-pack.mjs --tarball <file>` checks a package file that already exists.
+
 # [3.0.0](https://github.com/codmir-labs/sdk/compare/v2.0.1...v3.0.0) (2026-12-18)
 
 ### ⚠ BREAKING CHANGES
