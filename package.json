@@ -249,7 +249,7 @@
   "scripts": {
     "build": "tsup src/index.ts src/client.ts src/types.ts src/overseer/index.ts src/tracing/index.ts src/nextjs/index.ts src/nextjs/server.ts src/react-native/index.ts src/browser/index.ts src/replay/index.ts src/logs/index.ts src/logs/node.ts src/logs/parse.ts src/logs/cli.ts src/sourcemaps/cli.ts src/express/index.ts src/hono/index.ts src/remix/index.ts src/remix/server.ts src/verify/index.ts src/report/index.ts src/feedback/index.ts --format cjs,esm --splitting --clean --dts",
     "dev": "tsup src/index.ts src/client.ts src/types.ts src/overseer/index.ts src/tracing/index.ts src/nextjs/index.ts src/nextjs/server.ts src/react-native/index.ts src/browser/index.ts src/replay/index.ts src/logs/index.ts src/logs/node.ts src/logs/parse.ts src/logs/cli.ts src/sourcemaps/cli.ts src/express/index.ts src/hono/index.ts src/remix/index.ts src/remix/server.ts src/verify/index.ts src/report/index.ts src/feedback/index.ts --format cjs,esm --splitting --dts --watch",
-    "prepublishOnly": "npm run build",
+    "prepublishOnly": "npm run build && npm run check:dist && npm run check:pack",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src/",
@@ -257,6 +257,7 @@
     "typecheck": "tsc --noEmit",
     "test:agent-kit": "npm test --workspace @codmir/agent-kit",
     "check:dist": "node scripts/check-dist-types.mjs",
+    "check:pack": "node scripts/check-pack.mjs",
     "check:size": "node scripts/bundle-size.mjs --check"
   },
   "keywords": [

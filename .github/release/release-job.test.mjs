@@ -64,4 +64,25 @@ describe("ci.yml release job", () => {
     expect(keys(jobs).filter(runsIt).map(({ name }) => name)).toEqual(["release"]);
     expect(Object.entries(scripts).filter(([, command]) => command.includes("semantic-release"))).toEqual([]);
   });
+
+  // check:dist asks whether each file package.json names is on disk; check:pack asks whether it is in the package npm would publish.
+  const steps = (block) => lines.slice(block.line, block.end).map((line) => line.replace(/#.*/, "").trim()).filter(Boolean);
+
+  it("the build job runs check:pack right after check:dist", () => {
+    const run = steps(build);
+    const at = run.indexOf("- run: npm run check:dist");
+    expect(at).toBeGreaterThan(-1);
+    expect(run[at + 1]).toBe("- run: npm run check:pack");
+  });
+
+  it("the release job builds, runs both package checks, and only then runs semantic-release", () => {
+    const run = steps(release);
+    const order = ["- run: npm run build", "- run: npm run check:dist", "- run: npm run check:pack", "run: npx semantic-release"].map((step) => run.indexOf(step));
+    expect(order.every((at) => at > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("prepublishOnly builds, then runs both package checks", () => {
+    expect(scripts.prepublishOnly).toBe("npm run build && npm run check:dist && npm run check:pack");
+  });
 });
