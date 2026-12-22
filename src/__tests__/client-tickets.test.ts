@@ -175,6 +175,21 @@ describe("updateTicket", () => {
     expect(calls[1].body).toEqual({ addLabels: [" Auth ", "ui"] });
   });
 
+  it("a ticket without labels gets the wanted ones, and nothing is removed", async () => {
+    const calls = fakeApi({ json: { ...TICKET, labels: [] } }, { json: TICKET_UPDATED });
+    await newClient().updateTicket(PROJECT_ID, TICKET_ID, { labels: ["ui"] });
+    expect(calls[1].body).toEqual({ addLabels: ["ui"] });
+  });
+
+  it("when reading the ticket's labels fails, nothing is changed", async () => {
+    const calls = fakeApi({ status: 404, json: { error: "Ticket not found" } });
+    expect(await rejection(newClient().updateTicket(PROJECT_ID, TICKET_ID, { title: "New", labels: ["ui"] }))).toMatchObject({
+      code: "NOT_FOUND",
+      message: "Ticket not found",
+    });
+    expect(calls.map((call) => call.method)).toEqual(["GET"]);
+  });
+
   it("an empty list takes every label off, with no extra request", async () => {
     const calls = fakeApi({ json: TICKET_UPDATED });
     await newClient().updateTicket(PROJECT_ID, TICKET_ID, { labels: [] });

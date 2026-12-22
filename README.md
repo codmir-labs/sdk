@@ -2519,8 +2519,11 @@ redirects, and `fetch` drops the key on the way. A key that may only read can no
   id only, go by it alone, and do not check that the ticket belongs to the project.
 - **Labels** must exist in the project when you create a ticket. On an update `labels` means these and no others, and a name
   the project does not have is created.
+- **Status:** `open` also stands for the API's `BACKLOG` and `TODO`. `updateTicket` with `status: 'open'` moves such a ticket
+  to open, so send `status` only when you mean to change it, not the whole ticket you have read.
 - **Test cases:** `createTestCase` needs `suiteId`, the id of the test suite, and the priority is `low`, `medium` or `high`.
-  `status` is the state of the last run, such as `Not Started` or `Passed`. `listTestCases` returns no steps.
+  `status` is the state of the last run, such as `Not Started` or `Passed`. `listTestCases` returns no steps. On an update,
+  steps that are not empty turn a case written as one text into a case of steps, and its text is dropped.
 - **Not used:** `slug` of `createProject` (the server makes the key from the name), and `description` and `ticketId` of a test
   case (use `preconditions` for text).
 

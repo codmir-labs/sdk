@@ -227,9 +227,9 @@ const NO_TEST_RUNS = "the API takes no test run summaries. Keep the report of yo
 const NO_COVERAGE = "the API has no coverage insights. Read the coverage report of your test runner.";
 const NO_AGENT_TASKS = "the API has no agent tasks. Create a ticket with createTicket() and follow it with getTicket().";
 const NO_FRAMEWORK = "the API does not run framework tasks. Create a ticket with createTicket() and follow it with getTicket().";
-const NO_CHAT = "the API has no chat that answers for a project. Use the chat in the Codmir app.";
+const NO_CHAT = "this client has no chat. Use the chat in the Codmir app.";
 
-/** For a method the API has nothing behind. It takes the arguments the method was given, and does nothing with them. */
+/** For a method that does not work through this client. It takes the arguments the method was given, and does nothing with them. */
 function notAvailable(method: string, why: string, ...unused: unknown[]): never {
   void unused;
   throw new CodmirApiError("NOT_AVAILABLE", `${method} is not available: ${why}`);
@@ -417,6 +417,9 @@ export class CodmirClient {
    *
    * `labels` means "these and no others". A list that is not empty costs one more request, for the labels the ticket has
    * now, and a name the project does not have is created.
+   *
+   * Send `status` only to change it: `open` also stands for the API's `BACKLOG` and `TODO`, and sending it back moves such
+   * a ticket to open.
    */
   async updateTicket(
     projectId: string,
@@ -502,7 +505,10 @@ export class CodmirClient {
     };
   }
 
-  /** Changes the case, then reads it once for the result. `testCaseId` is `TC-7` or `7`. */
+  /**
+   * Changes the case, then reads it once for the result. `testCaseId` is `TC-7` or `7`. Steps that are not empty turn a
+   * case written as one text into a case of steps, and its text is dropped.
+   */
   async updateTestCase(
     projectId: string,
     testCaseId: string,
@@ -516,8 +522,10 @@ export class CodmirClient {
     await this.patch(path, {
       ...this.testCaseBody(input),
       status: input.status,
-      // A case that is kept as one text would drop the steps otherwise.
-      ...(input.steps && { template: "steps" }),
+      // A case that is kept as one text would drop the steps otherwise. An empty list has nothing to drop, and "steps"
+      // beside it would delete the text of such a case: `getTestCase` answers `steps: []` for it, so a case that is read,
+      // changed and sent back whole would lose its text.
+      ...(input.steps?.length ? { template: "steps" } : {}),
     });
     return this.getTestCase(projectId, testCaseId);
   }
@@ -533,7 +541,8 @@ export class CodmirClient {
   }
 
   // ============================================
-  // Not available: the API has nothing behind these
+  // Not available: the API has nothing behind these, and the two chat methods are switched off, because each answer
+  // costs the account's credits
   // ============================================
 
   /** @deprecated `submitTestRunSummary` is not available: the API takes no test run summaries. Keep the report of your test runner. */
@@ -617,7 +626,7 @@ export class CodmirClient {
     return notAvailable("createFrameworkTaskStream", NO_FRAMEWORK, taskId);
   }
 
-  /** @deprecated `chat` is not available: the API has no chat that answers for a project. Use the chat in the Codmir app. */
+  /** @deprecated `chat` is not available: this client has no chat. Use the chat in the Codmir app. */
   async chat(
     message: string,
     options?: {
@@ -629,7 +638,7 @@ export class CodmirClient {
     return notAvailable("chat", NO_CHAT, message, options);
   }
 
-  /** @deprecated `streamChat` is not available: the API has no chat that answers for a project. Use the chat in the Codmir app. */
+  /** @deprecated `streamChat` is not available: this client has no chat. Use the chat in the Codmir app. */
   async streamChat(
     message: string,
     options?: {

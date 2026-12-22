@@ -1,4 +1,4 @@
-/** A method the API has nothing behind says so at once: a rejected promise, and nothing is sent. */
+/** A method that does not work through this client says so at once: a rejected promise, and nothing is sent. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";

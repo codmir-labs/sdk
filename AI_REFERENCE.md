@@ -79,7 +79,7 @@ client.getTicket(projectId: string, ticketId: string) => Ticket
 
 // Update ticket: by its id only, not a key
 client.updateTicket(projectId: string, ticketId: string, {
-  status?: TicketStatus,
+  status?: TicketStatus,     // Only to change it: 'open' moves a ticket out of the API's BACKLOG or TODO
   priority?: TicketPriority,
   type?: TicketType,
   assigneeId?: string,
@@ -153,8 +153,8 @@ try {
 
 | Code | Status | Meaning |
 |------|--------|---------|
-| `VALIDATION_ERROR` | 400, 422 | Invalid input data; `details` names the fields |
-| `INVALID_LABELS` | 400 | A label does not exist in the project |
+| `VALIDATION_ERROR` | 400, 422 | Invalid input data; `details` names the fields when the API lists them. Also `createTicket` with a label the project does not have: the message is `Unknown labels: ...` |
+| `INVALID_LABELS` | 400 | `updateTicket` could not change the labels; the message says why |
 | `UNAUTHORIZED` | 401 | Missing or invalid API key |
 | `FORBIDDEN` | 403 | No permission for this action, or the plan has no API access |
 | `insufficient_scope` | 403 | The API key may only read |
@@ -169,7 +169,7 @@ try {
 | `NETWORK_ERROR` | none | The connection failed |
 | `INVALID_INPUT` | none | An argument is missing or wrong; nothing was sent |
 | `INVALID_RESPONSE` | the status, or none | The answer is not JSON, or not what the call expects |
-| `NOT_AVAILABLE` | none | The API has nothing behind this method; nothing was sent |
+| `NOT_AVAILABLE` | none | This method does not work through the client; nothing was sent |
 
 ## Platform-Specific Imports
 

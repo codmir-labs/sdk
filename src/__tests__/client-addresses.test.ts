@@ -168,7 +168,11 @@ describe("base address", () => {
     ["http://codmir.com/api", "https://www.codmir.com/api"],
     ["https://codmir.com/api/v1", "https://www.codmir.com/api"],
     ["http://localhost:4000/api/v1", "http://localhost:4000/api"],
+    ["https://CODMIR.COM/api", "https://www.codmir.com/api"],
+    // Only the bare host is moved: any other address is used as it was given, so the key goes nowhere else.
     ["https://codmir.com.example.com/api", "https://codmir.com.example.com/api"],
+    ["https://codmir.com:8443/api", "https://codmir.com:8443/api"],
+    ["https://codmir.com@example.com/api", "https://codmir.com@example.com/api"],
   ])("%s", async (baseUrl, used) => {
     const calls = fakeApi({ json: PROJECTS });
     await newClient({ baseUrl }).listProjects();

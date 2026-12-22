@@ -1,9 +1,9 @@
-/** The methods the API has nothing behind, each with a call of it and the sentence its error says. */
+/** The methods that do not work through this client, each with a call of it and the sentence its error says. */
 import type { CodmirClient } from "../../client";
 
 const AGENT = "the API has no agent tasks. Create a ticket with createTicket() and follow it with getTicket().";
 const FRAMEWORK = "the API does not run framework tasks. Create a ticket with createTicket() and follow it with getTicket().";
-const CHAT = "the API has no chat that answers for a project. Use the chat in the Codmir app.";
+const CHAT = "this client has no chat. Use the chat in the Codmir app.";
 
 const run = { projectId: "p", testRunId: "r", totalTests: 1, passed: 1, failed: 0, skipped: 0, duration: 1 };
 const task = { title: "t", description: "d", type: "documentation" as const, context: { projectId: "p", userId: "u" } };

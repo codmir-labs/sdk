@@ -159,6 +159,17 @@ describe("updateTestCase", () => {
     expect(calls[0].body).toEqual({ template: "steps", steps: [{ action: "A", expected: "a" }, { action: "B", expected: "b" }] });
   });
 
+  it("a case that is read and sent back whole keeps its text: an empty list of steps does not say steps", async () => {
+    const text = { data: { ...TEST_CASE.data, steps: [], stepsText: "Log in", template: "text" } };
+    const calls = fakeApi({ json: text }, { json: TEST_CASE_SAVED }, { json: text });
+    const client = newClient();
+    const read = await client.getTestCase(PROJECT_ID, "TC-7");
+    expect(read).toMatchObject({ steps: [], stepsText: "Log in" });
+    await client.updateTestCase(PROJECT_ID, read.id, { ...read, title: "Sign in works" });
+    // With `template: "steps"` beside the empty list the API would store the case without its text.
+    expect(calls[1].body).toEqual({ title: "Sign in works", preconditions: "A user exists", priority: "High", status: "Passed", steps: [] });
+  });
+
   it.each(["draft", "active", "deprecated"])("status %s, a word of the old type, makes no request", async (status) => {
     const calls = fakeApi();
     expect(await rejection(newClient().updateTestCase(PROJECT_ID, "TC-7", { status }))).toMatchObject({
