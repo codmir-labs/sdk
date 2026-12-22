@@ -31,6 +31,11 @@ describe("ticket and agent-task ids", () => {
     expect(CreateAgentTaskSchema.safeParse({ type: "code_review", prompt: "p", projectId: "" }).success).toBe(false);
   });
 
+  it("takes a story and research as a ticket's type, and refuses a chore", () => {
+    for (const type of ["story", "research"]) expect(CreateTicketSchema.parse({ title: "t", projectId, type }).type).toBe(type);
+    expect(CreateTicketSchema.safeParse({ title: "t", projectId, type: "chore" }).success).toBe(false);
+  });
+
   it("runs the README validation example as written", () => {
     const readme = readFileSync(fileURLToPath(new URL("../../README.md", import.meta.url)), "utf8");
     const block = /Zod schemas validate API input[^\n]*\n\n```ts\n([\s\S]*?)```/.exec(readme);

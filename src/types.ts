@@ -173,6 +173,7 @@ export interface User {
   createdAt: string;
 }
 
+/** @deprecated No method of the client returns this. */
 export interface ApiResponse<T> {
   data: T;
   success: boolean;
@@ -196,7 +197,8 @@ export interface PaginatedResponse<T> {
 export interface Project {
   id: string;
   name: string;
-  slug: string;
+  /** The project's key. Absent when the project has none. */
+  slug?: string;
   description?: string;
   organizationId: string;
   createdAt: string;
@@ -205,6 +207,7 @@ export interface Project {
 
 export interface CreateProjectInput {
   name: string;
+  /** @deprecated Not used: the server makes the key from the name. */
   slug?: string;
   description?: string;
   organizationId: string;
@@ -216,7 +219,7 @@ export interface CreateProjectInput {
 
 export type TicketStatus = "open" | "in_progress" | "review" | "done" | "closed";
 export type TicketPriority = "low" | "medium" | "high" | "critical";
-export type TicketType = "bug" | "feature" | "task" | "improvement" | "epic";
+export type TicketType = "bug" | "feature" | "task" | "improvement" | "epic" | "story" | "research";
 
 export interface Ticket {
   id: string;
@@ -225,9 +228,11 @@ export interface Ticket {
   status: TicketStatus;
   priority: TicketPriority;
   type: TicketType;
+  /** From `getTicket` this is the project id you passed: the API's answer does not name the project. */
   projectId: string;
   assigneeId?: string;
-  reporterId: string;
+  /** Absent on tickets from `listTickets` and `createTicket`. */
+  reporterId?: string;
   labels?: string[];
   dueDate?: string;
   createdAt: string;
@@ -262,7 +267,8 @@ export interface UpdateTicketInput {
 // ============================================
 
 export type TestCasePriority = "low" | "medium" | "high" | "critical";
-export type TestCaseStatus = "draft" | "active" | "deprecated";
+/** The state of the last run, in the API's words: `Not Started`, `Passed`, `Failed`, `Blocked` and others. */
+export type TestCaseStatus = string;
 
 export interface TestCaseStep {
   order: number;
@@ -271,30 +277,51 @@ export interface TestCaseStep {
 }
 
 export interface TestCase {
+  /** `TC-<number>`. */
   id: string;
   title: string;
+  /** @deprecated Never filled: the API does not store it. */
   description?: string;
-  steps: TestCaseStep[];
+  /** Absent on cases from `listTestCases`: the list has no steps. */
+  steps?: TestCaseStep[];
+  /** The text of a case written as one text instead of steps. */
+  stepsText?: string;
+  /** What must be true before the first step. Absent on cases from `listTestCases`. */
+  preconditions?: string;
   priority: TestCasePriority;
   status: TestCaseStatus;
   projectId: string;
+  /** The id of the test suite the case belongs to. */
+  suiteId?: string;
+  /** @deprecated Never filled: the API does not store it. */
   ticketId?: string;
-  createdAt: string;
-  updatedAt: string;
+  /** Not filled: the API sends no dates for a test case. */
+  createdAt?: string;
+  /** Not filled: the API sends no dates for a test case. */
+  updatedAt?: string;
 }
 
 export interface CreateTestCaseInput {
   title: string;
+  /** @deprecated Not used: the API does not store it. Use `preconditions` for text. */
   description?: string;
+  /** What must be true before the first step. */
+  preconditions?: string;
   steps: TestCaseStep[];
   priority?: TestCasePriority;
   projectId: string;
+  /** Required by the API: the id of the test suite. Optional in the type only so that existing code compiles. */
+  suiteId?: string;
+  /** @deprecated Not used: the API does not store it. Use `preconditions` for text. */
   ticketId?: string;
 }
 
 export interface UpdateTestCaseInput {
   title?: string;
+  /** @deprecated Not used: the API does not store it. Use `preconditions` for text. */
   description?: string;
+  /** What must be true before the first step. */
+  preconditions?: string;
   steps?: TestCaseStep[];
   priority?: TestCasePriority;
   status?: TestCaseStatus;
@@ -452,7 +479,7 @@ export const CreateTicketSchema = z.object({
   description: z.string().optional(),
   status: z.enum(["open", "in_progress", "review", "done", "closed"]).optional(),
   priority: z.enum(["low", "medium", "high", "critical"]).optional(),
-  type: z.enum(["bug", "feature", "task", "improvement", "epic"]).optional(),
+  type: z.enum(["bug", "feature", "task", "improvement", "epic", "story", "research"]).optional(),
   projectId: z.string().min(1),
   assigneeId: z.string().min(1).optional(),
   labels: z.array(z.string()).optional(),
