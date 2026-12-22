@@ -141,7 +141,7 @@ File, search and upvote bug reports against any vendor; an existing match is upv
 <td width="33%" valign="top">
 <img src="docs/assets/icons/api-client.svg" width="40" height="40" alt=""><br>
 <b>API client</b><br>
-Projects, tickets, test cases, agent tasks and AI chat over the Codmir REST API, with typed errors.
+Projects, tickets and test cases over the Codmir REST API, with typed errors.
 </td>
 <td width="33%" valign="top">
 <img src="docs/assets/icons/typescript.svg" width="40" height="40" alt=""><br>
@@ -2484,22 +2484,21 @@ const ticket = await client.createTicket({
   projectId: 'cjld2cjxh0000qzrmn831i7rn',
 });
 
-// AI chat
-const response = await client.chat('How is auth implemented?', {
-  projectId: 'cjld2cjxh0000qzrmn831i7rn',
-});
+await client.updateTicket('cjld2cjxh0000qzrmn831i7rn', ticket.id, { status: 'in_progress' });
 
-// Agent tasks
-const task = await client.createAgentTask({
-  type: 'code_review',
-  prompt: 'Review this PR for security issues',
+// Test cases
+const testCase = await client.createTestCase({
+  title: 'Login works',
   projectId: 'cjld2cjxh0000qzrmn831i7rn',
+  suiteId: 'your-test-suite-id',
+  steps: [{ order: 1, action: 'Open /login', expectedResult: 'The form shows' }],
 });
 ```
 
 `new CodmirClient({ apiKey, baseUrl, timeout, headers })`: the key is sent as `Authorization: Bearer <apiKey>` and,
 when you pass none, read from `CODMIR_API_KEY`. `baseUrl` defaults to `https://www.codmir.com/api` and `timeout` to
-30,000 ms.
+30,000 ms. A `baseUrl` may end in a slash or in `/v1`, and `https://codmir.com/api` is sent to `www`: the address without it
+redirects, and `fetch` drops the key on the way. A key that may only read can not create or change anything.
 
 <details>
 <summary><b>Every method</b></summary>
@@ -2510,15 +2509,31 @@ when you pass none, read from `CODMIR_API_KEY`. `baseUrl` defaults to `https://w
 | Projects | `listProjects()`, `getProject(projectId)`, `createProject(input)` |
 | Tickets | `listTickets(projectId, { page, pageSize, status })`, `getTicket(projectId, ticketId)`, `createTicket(input)`, `updateTicket(projectId, ticketId, input)`, `deleteTicket(projectId, ticketId)` |
 | Test cases | `listTestCases(projectId)`, `getTestCase(projectId, testCaseId)`, `createTestCase(input)`, `updateTestCase(projectId, testCaseId, input)` |
-| Test runs and coverage | `submitTestRunSummary(input)`, `getCoverageInsights(input)` |
-| Agent tasks | `listAgentTasks(projectId?)`, `getAgentTask(taskId)`, `createAgentTask(input)`, `runAgentTask({ taskId, options })`, `cancelAgentTask(taskId)` |
-| Framework tasks | `executeFrameworkTask(input)`, `getFrameworkTaskStatus(taskId)`, `cancelFrameworkTask(taskId)`, `retryFrameworkTask(taskId)`, `getFrameworkResources()`, `getFrameworkMetrics()`, `subscribeToFrameworkEvents(callback)`, `createFrameworkTaskStream(taskId)` |
-| AI chat | `chat(message, { projectId, context, model })`, `streamChat(message, { projectId, context, model, onChunk })` |
+| Not available: each throws `NOT_AVAILABLE` and sends nothing | `submitTestRunSummary`, `getCoverageInsights`, `listAgentTasks`, `getAgentTask`, `createAgentTask`, `runAgentTask`, `cancelAgentTask`, `executeFrameworkTask`, `getFrameworkTaskStatus`, `cancelFrameworkTask`, `retryFrameworkTask`, `getFrameworkResources`, `getFrameworkMetrics`, `subscribeToFrameworkEvents`, `createFrameworkTaskStream`, `chat`, `streamChat` |
+
+- **More than one request:** `createProject` reads the new project once; when only that read fails, the error says so and
+  `details.projectId` is the id. `updateTicket` with a `labels` list that is not empty first reads the ticket's labels.
+  `listTestCases` asks once for each 500 cases, and `updateTestCase` reads the case after the change.
+- **Pages:** `listTickets` returns at most 500 tickets a page. `pagination.pageSize` is the size the API really used.
+- **Ticket ids:** `getTicket` also takes a key such as `T-5` or a number. `updateTicket` and `deleteTicket` take the ticket's
+  id only, go by it alone, and do not check that the ticket belongs to the project.
+- **Labels** must exist in the project when you create a ticket. On an update `labels` means these and no others, and a name
+  the project does not have is created.
+- **Test cases:** `createTestCase` needs `suiteId`, the id of the test suite, and the priority is `low`, `medium` or `high`.
+  `status` is the state of the last run, such as `Not Started` or `Passed`. `listTestCases` returns no steps.
+- **Not used:** `slug` of `createProject` (the server makes the key from the name), and `description` and `ticketId` of a test
+  case (use `preconditions` for text).
+
 
 </details>
 
-Errors are `CodmirApiError`, with `code`, `message`, `statusCode` and `details`. A timeout is `TIMEOUT` (408) and a
-failed connection `NETWORK_ERROR`:
+Errors are `CodmirApiError`, with `code`, `message`, `statusCode` and `details`. `code` is the API's own word when it sends
+one, such as `INVALID_LABELS`, `insufficient_scope` or `SERVICE_UNAVAILABLE`, else it goes by the status:
+`VALIDATION_ERROR` (400, 422), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409),
+`RATE_LIMITED` (429, with `details.retryAfterSec` when the API says how long) and `API_ERROR` for the rest. The client's own
+codes are `INVALID_INPUT` (an argument is missing or wrong, nothing was sent), `NOT_AVAILABLE`, `INVALID_RESPONSE` (the
+answer is not JSON, or not what the call expects), `TIMEOUT` (408) and `NETWORK_ERROR`. Up to 3.0.0 `code` was nearly
+always `API_ERROR`:
 
 ```ts
 import { CodmirClient, CodmirApiError } from '@codmir/sdk';
@@ -2569,7 +2584,7 @@ other API types are still here.
 ## Bundle size
 
 <!-- bundle-size:start -->
-Measured on this repo after version 2.2.0: each built entry bundled with esbuild 0.27.7 (`--bundle --minify
+Measured on this repo after version 3.0.0: each built entry bundled with esbuild 0.27.7 (`--bundle --minify
 --format=esm --platform=browser --splitting`; `/logs/node`, `/express`, `/hono`, `/nextjs/server`, `/remix/server` and
 `codmir-logs`, which are Node-only, with `--platform=node`, and `hono` left out) from a module that re-exports
 everything the entry exports, so nothing is tree-shaken, then compressed with gzip level 9, each file on its own.
@@ -2577,30 +2592,30 @@ Importing less can only make it smaller.
 
 | Entry | Minified | Minified + gzip |
 | --- | --- | --- |
-| `@codmir/sdk` | 141.9 kB, 59.5 kB of it zod | 41.8 kB |
-| `@codmir/sdk/client` | 5.3 kB | 1.8 kB |
-| `@codmir/sdk/types` | 60.4 kB, 59.4 kB of it zod | 14.4 kB |
-| `@codmir/sdk/overseer` | 74.5 kB | 25.3 kB |
-| `@codmir/sdk/tracing` | 82.8 kB | 28.0 kB |
-| `@codmir/sdk/nextjs` | 88.1 kB | 30.2 kB |
-| `@codmir/sdk/nextjs/server` | 81.2 kB | 27.8 kB |
-| `@codmir/sdk/react-native` | 76.5 kB | 26.2 kB |
-| `@codmir/sdk/browser` | 93.8 kB | 32.0 kB |
-| `@codmir/sdk/replay` | 113.3 kB, plus 75.7 kB for rrweb | 37.5 kB, plus 23.4 kB for rrweb |
-| `@codmir/sdk/logs` | 23.8 kB, plus 66.6 kB for its lazy chunks | 10.5 kB, plus 22.4 kB for its lazy chunks |
+| `@codmir/sdk` | 146.9 kB, 59.5 kB of it zod | 44.0 kB |
+| `@codmir/sdk/client` | 10.0 kB | 4.0 kB |
+| `@codmir/sdk/types` | 60.5 kB, 59.4 kB of it zod | 14.5 kB |
+| `@codmir/sdk/overseer` | 74.6 kB | 25.4 kB |
+| `@codmir/sdk/tracing` | 83.0 kB | 28.1 kB |
+| `@codmir/sdk/nextjs` | 88.3 kB | 30.2 kB |
+| `@codmir/sdk/nextjs/server` | 81.4 kB | 27.8 kB |
+| `@codmir/sdk/react-native` | 76.7 kB | 26.3 kB |
+| `@codmir/sdk/browser` | 94.0 kB | 32.1 kB |
+| `@codmir/sdk/replay` | 113.5 kB, plus 75.7 kB for rrweb | 37.6 kB, plus 23.4 kB for rrweb |
+| `@codmir/sdk/logs` | 23.8 kB, plus 66.8 kB for its lazy chunks | 10.5 kB, plus 22.5 kB for its lazy chunks |
 | `@codmir/sdk/logs/node` | 23.0 kB | 10.0 kB, with the line parsers and the redaction they use |
 | `@codmir/sdk/logs/parse` | 13.6 kB | 6.1 kB |
-| `@codmir/sdk/express` | 85.7 kB | 29.3 kB |
-| `@codmir/sdk/hono` | 81.6 kB | 27.9 kB |
-| `@codmir/sdk/remix` | 87.4 kB | 29.7 kB |
-| `@codmir/sdk/remix/server` | 81.2 kB | 27.8 kB |
-| `@codmir/sdk/verify` | 78.3 kB | 26.8 kB |
+| `@codmir/sdk/express` | 85.9 kB | 29.3 kB |
+| `@codmir/sdk/hono` | 81.8 kB | 27.9 kB |
+| `@codmir/sdk/remix` | 87.6 kB | 29.7 kB |
+| `@codmir/sdk/remix/server` | 81.3 kB | 27.8 kB |
+| `@codmir/sdk/verify` | 78.5 kB | 26.9 kB |
 | `@codmir/sdk/feedback` | 8.9 kB | 3.8 kB, with the URL helpers it shares with tracing and the SDK version |
 | `@codmir/sdk/report` | 3.2 kB | 1.5 kB |
-| `codmir-logs` (the command, a Node program, not a page's bundle) | 120.0 kB | 44.1 kB |
+| `codmir-logs` (the command, a Node program, not a page's bundle) | 120.2 kB | 44.1 kB |
 
 The root's number holds zod only because it exports the two schemas, `CreateTicketSchema` and `CreateAgentTaskSchema`; an app
-that imports `CodmirClient` alone gets 5.4 kB minified (1.8 kB gzip), with no zod.
+that imports `CodmirClient` alone gets 10.1 kB minified (4.1 kB gzip), with no zod.
 <!-- bundle-size:end -->
 
 rrweb is a separate chunk that loads only when `startReplay()` decides to record. The log monitor loads the error client

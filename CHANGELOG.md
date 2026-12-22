@@ -1,5 +1,23 @@
 ## Unreleased
 
+### Deprecations
+
+* **client:** 17 methods have nothing behind them in the API and are now `@deprecated`: `submitTestRunSummary`, `getCoverageInsights`, `listAgentTasks`, `getAgentTask`, `createAgentTask`, `runAgentTask`, `cancelAgentTask`, `executeFrameworkTask`, `getFrameworkTaskStatus`, `cancelFrameworkTask`, `retryFrameworkTask`, `getFrameworkResources`, `getFrameworkMetrics`, `subscribeToFrameworkEvents`, `createFrameworkTaskStream`, `chat` and `streamChat`. Each keeps its name and types, rejects with a `CodmirApiError` of code `NOT_AVAILABLE` that says what to do instead, and sends nothing. `createFrameworkTaskStream` rejects too, where it returned a stream object that could not connect.
+* **client:** fields the API does not store are `@deprecated`: `slug` of `CreateProjectInput` (the server makes the key from the name), and `description` and `ticketId` of the test case types (use `preconditions` for text). `ApiResponse` is `@deprecated`: no method returns it.
+
+### Features
+
+* **client:** `createTestCase` takes `suiteId`, the id of the test suite. The API requires it: a call without it fails with `INVALID_INPUT` and sends nothing. `createTestCase` and `updateTestCase` take `preconditions`, and a `TestCase` has `suiteId`, `preconditions` and `stepsText` (the text of a case written as one text instead of steps).
+* **client:** a ticket's type can be `story` or `research`, in `TicketType` and in `CreateTicketSchema`.
+
+### Bug Fixes
+
+* **client:** `whoami`, `listProjects`, `getProject`, `createProject`, `listTickets`, `getTicket`, `createTicket`, `updateTicket`, `deleteTicket`, `listTestCases`, `getTestCase`, `createTestCase` and `updateTestCase` ask for the addresses the API serves, send the words it takes and return what the types say. With the default `baseUrl` they asked for addresses that do not exist.
+* **client:** an error has the code and the sentence of the API's answer. `code` was nearly always `API_ERROR` and `message` `HTTP <status>`; now `code` is the API's own word, or `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT` or `RATE_LIMITED` by the status, and `API_ERROR` for the rest. `details` holds the other fields, with `retryAfterSec` from `Retry-After`. A wrong argument is `INVALID_INPUT` and sends nothing; an answer that is not JSON, or not what the call expects, is `INVALID_RESPONSE`. Code that compares `code` with `API_ERROR` should compare with the new codes.
+* **client:** `baseUrl` may end in a slash or in `/v1`, and `https://codmir.com/api` is sent to `https://www.codmir.com/api`: the address without `www` redirects, and `fetch` drops the key on the way.
+* **client:** an id in an address is encoded, and an empty id, `.` or `..` is refused.
+* **client:** the types say what the API sends. **TypeScript code that reads `reporterId` of a ticket, `slug` of a project, or `steps`, `createdAt` or `updatedAt` of a test case may now have to check for `undefined`.** `Ticket.reporterId` is absent on tickets from `listTickets` and `createTicket`; `Project.slug` is the project's key, absent when it has none; `TestCase.steps` is absent in the list; `TestCase.createdAt` and `TestCase.updatedAt` are never sent. `TestCaseStatus` is any text, the state of the last run such as `Not Started` or `Passed`: `updateTestCase` refuses `draft`, `active` and `deprecated`.
+
 ### Build
 
 * **release:** `npm run check:pack` lists the files `npm pack` would publish and fails when a file that `package.json` names (`main`, `module`, `types`, a `bin` or a target of `exports`) is not in the list, or when a `types` target is not a declaration file. `npm run check:dist` asks only whether the file is on disk, so a types path outside `files` passed it. The release job runs both checks before semantic-release, `prepublishOnly` runs both after the build, and `node scripts/check-pack.mjs --tarball <file>` checks a package file that already exists.

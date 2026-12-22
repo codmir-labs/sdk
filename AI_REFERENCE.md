@@ -8,11 +8,9 @@ This document is optimized for AI assistants to understand and use the Codmir SD
 |--------|------------|---------|
 | Create ticket | `client.createTicket(input)` | `client.createTicket({ title: 'Bug', projectId: 'p1' })` |
 | List tickets | `client.listTickets(projectId)` | `client.listTickets('p1', { status: 'open' })` |
+| Update ticket | `client.updateTicket(projectId, ticketId, input)` | `client.updateTicket('p1', ticket.id, { status: 'done' })` |
 | Create project | `client.createProject(input)` | `client.createProject({ name: 'My App', organizationId: 'org1' })` |
 | List projects | `client.listProjects()` | `const projects = await client.listProjects()` |
-| Chat with AI | `client.chat(message)` | `await client.chat('How do I...?')` |
-| Stream chat | `client.streamChat(msg, opts)` | `await client.streamChat('...', { onChunk: fn })` |
-| Run agent task | `client.runAgentTask(input)` | `await client.runAgentTask({ taskId: 't1' })` |
 | Get user | `client.whoami()` | `const user = await client.whoami()` |
 
 ## Installation
@@ -36,30 +34,15 @@ const client = new CodmirClient({
 
 ## API Schema
 
-### Organizations
-
-```typescript
-// Create organization (requires auth)
-POST /api/organizations
-Body: { name: string, description?: string, slug?: string }
-Response: { id, name, slug, ownerId }
-
-// List user's organizations
-GET /api/user/organizations
-Response: Organization[]
-```
-
 ### Projects
 
 ```typescript
 // Create project
 client.createProject({
   name: string,              // Required
-  organizationId?: string,   // Uses default org if omitted
+  organizationId: string,    // Required
   description?: string,
-  key?: string,              // Auto-generated if omitted (e.g., "MOB" from "Mobile App")
-  projectType?: 'software' | 'marketing' | 'operations' | 'design' | 'other'
-}) => Project
+}) => Project                // slug is the project's key; the server makes it from the name
 
 // List projects
 client.listProjects() => Project[]
@@ -76,29 +59,37 @@ client.createTicket({
   title: string,             // Required
   projectId: string,         // Required
   description?: string,
-  type?: 'BUG' | 'FEATURE' | 'TASK' | 'IMPROVEMENT',
-  priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL',
-  assigneeId?: string,
-  labels?: string[],
+  status?: 'open' | 'in_progress' | 'review' | 'done' | 'closed',
+  type?: 'bug' | 'feature' | 'task' | 'improvement' | 'epic' | 'story' | 'research',
+  priority?: 'low' | 'medium' | 'high' | 'critical',
+  assigneeId?: string,       // Without it the server may choose somebody
+  labels?: string[],         // Names that exist in the project, else the call fails
+  dueDate?: string,          // ISO 8601, e.g. '2026-02-01T00:00:00.000Z'
 }) => Ticket
 
 // List tickets
 client.listTickets(projectId: string, {
-  page?: number,
-  pageSize?: number,
-  status?: 'BACKLOG' | 'TODO' | 'IN_PROGRESS' | 'DONE',
-}) => PaginatedResponse<Ticket>
+  page?: number,             // Default 1
+  pageSize?: number,         // At most 500
+  status?: string,           // e.g. 'in_progress'
+}) => PaginatedResponse<Ticket>  // { data, pagination: { total, page, pageSize, totalPages } }
 
-// Update ticket
+// Get ticket: by its id, a key such as T-5, or a number
+client.getTicket(projectId: string, ticketId: string) => Ticket
+
+// Update ticket: by its id only, not a key
 client.updateTicket(projectId: string, ticketId: string, {
   status?: TicketStatus,
   priority?: TicketPriority,
+  type?: TicketType,
   assigneeId?: string,
   title?: string,
   description?: string,
+  labels?: string[],         // These and no others; a new name is created. One more request
+  dueDate?: string,          // Any date text, e.g. '2026-02-01'
 }) => Ticket
 
-// Delete ticket
+// Delete ticket: by its id only. CONFLICT when it has linked history
 client.deleteTicket(projectId: string, ticketId: string) => void
 ```
 
@@ -107,57 +98,39 @@ client.deleteTicket(projectId: string, ticketId: string) => void
 ```typescript
 // Create test case
 client.createTestCase({
-  title: string,
-  projectId: string,
-  description?: string,
-  steps?: Array<{
+  title: string,             // Required
+  projectId: string,         // Required
+  suiteId: string,           // Required: the id of the test suite
+  steps: Array<{             // Required, sorted by order
     order: number,
     action: string,
     expectedResult: string,
   }>,
-}) => TestCase
+  preconditions?: string,
+  priority?: 'low' | 'medium' | 'high',
+}) => TestCase               // id is 'TC-<number>'
 
-// List test cases
+// List test cases, without their steps
 client.listTestCases(projectId: string) => TestCase[]
+
+// Get test case: 'TC-7' or '7'
+client.getTestCase(projectId: string, testCaseId: string) => TestCase
+
+// Update test case
+client.updateTestCase(projectId: string, testCaseId: string, {
+  title?: string,
+  steps?: TestCaseStep[],
+  preconditions?: string,
+  priority?: 'low' | 'medium' | 'high',
+  status?: string,           // The state of the last run, e.g. 'Not Started' or 'Passed'
+}) => TestCase
 ```
 
-### AI Agent Tasks
+### Not Available
 
-```typescript
-// Create agent task
-client.createAgentTask({
-  type: 'code_review' | 'bug_fix' | 'feature' | 'refactor' | 'test',
-  prompt: string,
-  projectId: string,
-}) => AgentTask
-
-// Run task
-client.runAgentTask({
-  taskId: string,
-  options?: {
-    model?: string,
-    autoApprove?: boolean,
-  },
-}) => TaskExecution
-
-// Check task status
-client.getAgentTask(taskId: string) => AgentTask
-```
-
-### AI Chat
-
-```typescript
-// Simple chat
-client.chat(message: string, options?: {
-  projectId?: string,    // Include project context
-}) => string
-
-// Streaming chat
-client.streamChat(message: string, {
-  projectId?: string,
-  onChunk: (chunk: string) => void,
-}) => Promise<string>  // Returns full response
-```
+Agent tasks, framework tasks, chat, test run summaries and coverage insights are not available: their methods (such as
+`createAgentTask`, `runAgentTask`, `chat` and `streamChat`) send nothing and throw a `CodmirApiError` with the code
+`NOT_AVAILABLE`. Do not call them.
 
 ## Error Handling
 
@@ -180,12 +153,23 @@ try {
 
 | Code | Status | Meaning |
 |------|--------|---------|
+| `VALIDATION_ERROR` | 400, 422 | Invalid input data; `details` names the fields |
+| `INVALID_LABELS` | 400 | A label does not exist in the project |
 | `UNAUTHORIZED` | 401 | Missing or invalid API key |
-| `FORBIDDEN` | 403 | No permission for this action |
+| `FORBIDDEN` | 403 | No permission for this action, or the plan has no API access |
+| `insufficient_scope` | 403 | The API key may only read |
+| `api_key_route_not_allowed` | 403 | An API key can not be used for this call |
 | `NOT_FOUND` | 404 | Resource doesn't exist |
-| `VALIDATION_ERROR` | 400 | Invalid input data |
-| `ORG_MEMBERSHIP_REQUIRED` | 428 | User needs an organization first |
-| `PROJECT_REQUIRED` | 428 | User needs a project first |
+| `CONFLICT` | 409 | The change is refused, e.g. deleting a ticket with linked history |
+| `ticket_key_ambiguous` | 409 | The key names more than one ticket; see `details.candidates` |
+| `RATE_LIMITED`, `api_key_rate_limited` | 429 | Too many calls; wait `details.retryAfterSec` seconds when it is there |
+| `SERVICE_UNAVAILABLE` | 503 | Try again later |
+| `API_ERROR` | other | Any other refusal without a code of its own |
+| `TIMEOUT` | 408 | No answer within `timeout` |
+| `NETWORK_ERROR` | none | The connection failed |
+| `INVALID_INPUT` | none | An argument is missing or wrong; nothing was sent |
+| `INVALID_RESPONSE` | the status, or none | The answer is not JSON, or not what the call expects |
+| `NOT_AVAILABLE` | none | The API has nothing behind this method; nothing was sent |
 
 ## Platform-Specific Imports
 
@@ -202,10 +186,9 @@ try {
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `CODMIR_API_KEY` | Yes | API key for authentication |
-| `CODMIR_BASE_URL` | No | Custom API URL (default: www.codmir.com/api) |
-| `CODMIR_PROJECT_ID` | No | Default project for operations |
-| `CODMIR_ORG_ID` | No | Default organization |
+| `CODMIR_API_KEY` | When `apiKey` is not passed | API key for authentication |
+
+The client reads no other variable: pass `baseUrl`, and the project's and organization's ids, in code.
 
 ## TypeScript Types
 
@@ -215,48 +198,43 @@ import type {
   Project,
   Ticket,
   TestCase,
-  AgentTask,
   User,
-  Organization,
-  
+  PaginatedResponse,
+
   // Input types
   CreateProjectInput,
   CreateTicketInput,
   UpdateTicketInput,
   CreateTestCaseInput,
-  CreateAgentTaskInput,
-  
-  // Enums
+  UpdateTestCaseInput,
+
+  // Unions
   TicketStatus,
   TicketPriority,
   TicketType,
-  AgentTaskType,
-  
-  // Errors
-  CodmirApiError,
 } from '@codmir/sdk';
+
+// A class, not a type: import it as a value for `instanceof`
+import { CodmirApiError } from '@codmir/sdk';
 ```
 
 ## Common Patterns
 
-### Create organization then project then ticket
+### Create project then ticket
 
 ```typescript
-// 1. Create organization (if user doesn't have one)
-const org = await client.createOrganization({ name: 'My Team' });
-
-// 2. Create project
+// 1. Create project, in an organization you already have
 const project = await client.createProject({
   name: 'Mobile App',
-  organizationId: org.id,
+  organizationId: 'org1',
 });
 
-// 3. Create ticket
+// 2. Create ticket
 const ticket = await client.createTicket({
   title: 'Add login screen',
   projectId: project.id,
-  type: 'FEATURE',
-  priority: 'HIGH',
+  type: 'feature',
+  priority: 'high',
 });
 ```
 
@@ -273,27 +251,9 @@ while (hasMore) {
     console.log(ticket.title);
   }
   
-  hasMore = result.hasNextPage;
+  hasMore = page < result.pagination.totalPages;
   page++;
 }
-```
-
-### AI-assisted development
-
-```typescript
-// Create a task for AI to work on
-const task = await client.createAgentTask({
-  type: 'feature',
-  prompt: 'Add user authentication with OAuth2',
-  projectId: 'my-project',
-});
-
-// Execute it
-const execution = await client.runAgentTask({ taskId: task.id });
-
-// Check status
-const status = await client.getAgentTask(task.id);
-console.log(status.state); // 'running' | 'completed' | 'failed'
 ```
 
 ## MCP Integration
