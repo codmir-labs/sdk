@@ -1,0 +1,19 @@
+{
+  "source": "https://www.codmir.com/api/v1/openapi",
+  "renew": "Only the routes the client calls go in here, never the whole document; check them against the API with: curl -s https://www.codmir.com/api/v1/openapi | node scripts/check-api-routes.mjs",
+  "routes": [
+    { "method": "GET", "path": "/api/v1/user/profile" },
+    { "method": "GET", "path": "/api/v1/projects" },
+    { "method": "POST", "path": "/api/v1/projects" },
+    { "method": "GET", "path": "/api/v1/projects/{id}" },
+    { "method": "GET", "path": "/api/v1/tickets" },
+    { "method": "POST", "path": "/api/v1/tickets" },
+    { "method": "GET", "path": "/api/v1/ticket/{id}" },
+    { "method": "PATCH", "path": "/api/v1/tickets/{id}" },
+    { "method": "DELETE", "path": "/api/v1/tickets/{id}" },
+    { "method": "GET", "path": "/api/v1/project/{projectId}/test-cases" },
+    { "method": "POST", "path": "/api/v1/project/{projectId}/test-cases" },
+    { "method": "GET", "path": "/api/v1/project/{projectId}/test-cases/{number}" },
+    { "method": "PATCH", "path": "/api/v1/project/{projectId}/test-cases/{number}" }
+  ]
+}
