@@ -1,0 +1,89 @@
+name: Release
+run-name: ${{ inputs.publish && 'Release' || 'Release rehearsal' }}${{ inputs.reason && format(' ({0})', inputs.reason) || '' }}
+
+# Publishes the package. Codmir's own release starts this workflow with `publish`; a person can start it too:
+#   gh workflow run release.yml --ref main -f publish=true
+# Without `publish` it is a rehearsal: every check runs and the next version is worked out, but nothing is written.
+# Starting it again is safe: a version that npm has is not published twice, and a release that stopped half way is
+# finished. The file name is part of what npm trusts (.github/release/publish.mjs): do not rename this file.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to npm. Leave it off for a rehearsal that writes nothing.
+        type: boolean
+        default: false
+      reason:
+        description: What started this release, shown in the list of runs
+        type: string
+
+# One release at a time; a second one waits.
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+env:
+  DRY_RUN: ${{ !inputs.publish && '--dry-run' || '' }}
+
+jobs:
+  # Asks npm first, because a tag that npm then refuses would be a release nobody can install.
+  ready:
+    if: github.ref == 'refs/heads/main' || !inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Ask npm whether it accepts this workflow
+        run: node .github/release/publish.mjs trust $DRY_RUN
+
+  test:
+    needs: [ready]
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: [ready, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check that the branch is still the one that was tested
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || {
+            echo "::error::$GITHUB_REF_NAME has moved since the tests started. Start the workflow again."
+            exit 1
+          }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:dist
+      - run: npm run check:pack
+      - name: Finish the last release if it stopped half way
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/release/publish.mjs $DRY_RUN
+      - name: Make the next version from the commits (notes, commit, tag)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npx semantic-release ${DRY_RUN:+--dry-run --branches "$GITHUB_REF_NAME"}
+      - name: Publish it, install it from npm and release it on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/release/publish.mjs $DRY_RUN

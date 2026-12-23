@@ -49,8 +49,8 @@ Use [GitHub Issues](https://github.com/codmir-labs/sdk/issues) to report bugs. I
 
 ## Releases
 
-Releases go through the release job of the CI workflow, run by a maintainer on `main`, and nothing else. Do not
-publish to npm from a machine; no script in this repository does (see "Releasing" in the README).
+Releases go through the Release workflow on `main`, and nothing else. Do not publish to npm from a machine; no script
+in this repository does (see "Releasing" in the README).
 
 The `## Unreleased` section of CHANGELOG.md is the release notes: the next release publishes it as its own entry and
 the GitHub release, and removes the heading. Write it in public words, as the rest of this repository (see above); the

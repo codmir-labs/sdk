@@ -86,7 +86,7 @@ describe("@codmir/sdk package exports", () => {
     }
   });
 
-  // Releases go through the release job of the CI workflow (semantic-release): a version below npm `latest` is refused
+  // Releases go through the Release workflow (.github/workflows/release.yml): a version below npm `latest` is refused
   // there. A script that runs `npm publish` by hand would skip that check.
   it("has no script that publishes to npm by hand", () => {
     const PUBLISH = /\b(?:npm|pnpm|yarn)\s+publish\b/;

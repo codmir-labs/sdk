@@ -5,8 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # Releases are manual: a maintainer runs this workflow on main from the Actions tab.
   workflow_dispatch:
+  # release.yml runs the same tests before it publishes.
+  workflow_call:
 
 jobs:
   build:
@@ -132,38 +133,3 @@ jobs:
         if: matrix.node-version == 20
         timeout-minutes: 5
         run: node scripts/peer-install-check.mjs
-
-  release:
-    needs: [build]
-    # Only a manual run on main releases; a push or a pull request never does.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          registry-url: 'https://registry.npmjs.org'
-
-      - run: npm ci
-      - run: npm run build
-      # semantic-release tags and commits before it publishes, so a package that lacks a file must stop here.
-      - run: npm run check:dist
-      - run: npm run check:pack
-
-      - name: Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npx semantic-release

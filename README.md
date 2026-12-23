@@ -2810,8 +2810,9 @@ To [`packages/agent-kit`](packages/agent-kit), a private workspace in this repo 
 | [`packages/agent-kit/`](packages/agent-kit) | `@codmir/agent-kit`: agent runtime, council, serverless, task-runner protocol, AI-call monitoring, MCP client and framework task helpers; private, never published |
 | [`scripts/`](scripts) | `check-dist-types.mjs`: every export target exists after a build; `check-pack.mjs`: every one is in the package `npm pack` would make |
 | [`docs/assets/`](docs/assets) | This page's hero and icons |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Typecheck, lint, tests, build and dist checks on Node 20, 22, 24 and 26, and the example smoke and the Next.js build smoke on Node 20, on every push and pull request to `main`; the release job, with semantic-release, runs only when a maintainer dispatches the workflow by hand ([Releasing](#releasing)) |
-| [`.github/release/`](.github/release) | The semantic-release plugins: `no-downgrade.cjs` refuses a version not above npm `latest`, and `export-guard.cjs` makes a release a major when an export of the last release is gone; with their tests and those of the release job |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Typecheck, lint, tests, build and dist checks on Node 20, 22, 24 and 26, and the example smoke and the Next.js build smoke on Node 20, on every push and pull request to `main` |
+| [`.github/workflows/release.yml`](.github/workflows/release.yml) | The release: the same tests, then the version, npm and the GitHub release. It runs only when it is started, never on a push ([Releasing](#releasing)) |
+| [`.github/release/`](.github/release) | The semantic-release plugins: `no-downgrade.cjs` refuses a version not above npm `latest`, and `export-guard.cjs` makes a release a major when an export of the last release is gone. `publish.mjs` publishes the newest tag, installs it from npm and releases it on GitHub. With their tests and those of the workflows |
 | [CHANGELOG.md](CHANGELOG.md) | Released and unreleased changes |
 | [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) | The entries removed in 3.0, and migrating from the older agent SDK API |
 | [AI_REFERENCE.md](AI_REFERENCE.md) | An API client reference written for AI assistants |
@@ -2844,12 +2845,23 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and report
 
 ### Releasing
 
-A push or a merge to `main` runs the CI checks and never releases. A maintainer releases by hand: in GitHub
-Actions, run the **CI** workflow on `main` (**Run workflow**, or `gh workflow run ci.yml --ref main`). Once the build
-matrix passes, the release job builds the package again, runs `npm run check:dist` and `npm run check:pack`, and then
-runs semantic-release. It takes the next version from the conventional commits since
-the last `v*` tag, updates `CHANGELOG.md` and `package.json`, tags the release, publishes it to npm and creates a
-GitHub release. Releases go through that workflow and nothing else: no script of this repository publishes to npm. The package sets `publishConfig.provenance`, so the release carries a provenance attestation; a publish run outside GitHub Actions needs `--provenance=false`.
+A push or a merge to `main` runs the CI checks and never releases. A release is a run of the **Release** workflow
+([`release.yml`](.github/workflows/release.yml)) on `main`. Codmir's own release starts it, and a maintainer can start
+it by hand: `gh workflow run release.yml --ref main -f publish=true`. Without `publish` it is a rehearsal, which runs
+every check, says what the next version would be and writes nothing.
+
+1. It asks npm whether it may publish, before anything is written.
+2. It runs the CI tests, builds the package and runs `npm run check:dist` and `npm run check:pack`.
+3. semantic-release takes the next version from the conventional commits since the last `v*` tag, updates
+   `CHANGELOG.md` and `package.json`, and tags the release.
+4. [`publish.mjs`](.github/release/publish.mjs) publishes the tag to npm, unless npm has that version. It installs it
+   from npm in an empty folder, loads it with `require` and `import`, and creates the GitHub release.
+
+A release that stopped half way is finished by starting the workflow again. npm accepts the workflow itself and not a
+stored key ([trusted publishing](https://docs.npmjs.com/trusted-publishers)): the settings of `@codmir/sdk` on npm name
+this repository and the file `release.yml`, so the file keeps its name.
+
+Releases go through that workflow and nothing else: no script of this repository publishes to npm. The package sets `publishConfig.provenance`, so the release carries a provenance attestation; a publish run outside GitHub Actions needs `--provenance=false`.
 
 The release refuses any version that is not above the npm `latest` of `@codmir/sdk`, prereleases included. The check
 is [`.github/release/no-downgrade.cjs`](.github/release/no-downgrade.cjs), a semantic-release plugin listed in the
