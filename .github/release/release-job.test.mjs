@@ -29,8 +29,8 @@ function workflow(name) {
   const names = (block) => keys(block).map((found) => found.name);
   const value = (block, wanted) => lines[key(block, wanted).line].replace(/^[^:]*:\s*/, "");
   // The lines of a block without comments and empty lines.
-  const code = (block) => lines.slice(block.line, block.end).map((line) => line.replace(/(^|\s)#.*/, "").trim()).filter(Boolean);
-  return { on: key(file, "on"), jobs: key(file, "jobs"), file, key, names, value, code };
+  const code = (block) => lines.slice(Math.max(block.line, 0), block.end).map((line) => line.replace(/(^|\s)#.*/, "").trim()).filter(Boolean);
+  return { lines, on: key(file, "on"), jobs: key(file, "jobs"), file, key, names, value, code };
 }
 
 const ci = workflow("ci.yml");
@@ -98,6 +98,19 @@ describe("release.yml", () => {
   it("shows npm the workflow's identity and holds no npm key", () => {
     for (const name of ["ready", "release"]) expect(release.value(release.key(job(name), "permissions"), "id-token")).toBe("write");
     expect(release.code(release.file).join("\n")).not.toMatch(/NPM_TOKEN|NODE_AUTH_TOKEN|registry-url|secrets\./);
+  });
+
+  // A tag can be moved to other code, and a cache can be filled by another run. Both would run with the right to publish.
+  it("names every action by its commit and reads no cache", () => {
+    for (const [name, file] of Object.entries({ ci, release })) {
+      const used = file.lines.filter((line) => /\buses:/.test(line) && !/uses: \.\//.test(line));
+      expect(used.length, name).toBeGreaterThan(1);
+      for (const line of used) expect(line, name).toMatch(/uses: [\w-]+\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    }
+    const steps = release.code(release.file);
+    expect(steps.filter((step) => step.includes("actions/setup-node@"))).toHaveLength(2);
+    expect(steps.filter((step) => step === "package-manager-cache: false")).toHaveLength(2);
+    expect(steps.join("\n")).not.toMatch(/^cache:|actions\/cache/m);
   });
 });
 

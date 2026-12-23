@@ -6,6 +6,7 @@ run-name: ${{ inputs.publish && 'Release' || 'Release rehearsal' }}${{ inputs.re
 # Without `publish` it is a rehearsal: every check runs and the next version is worked out, but nothing is written.
 # Starting it again is safe: a version that npm has is not published twice, and a release that stopped half way is
 # finished. The file name is part of what npm trusts (.github/release/publish.mjs): do not rename this file.
+# Whoever can change what runs here can publish: actions are named by commit, and nothing comes from a cache.
 on:
   workflow_dispatch:
     inputs:
@@ -37,10 +38,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Ask npm whether it accepts this workflow
         run: node .github/release/publish.mjs trust $DRY_RUN
 
@@ -56,15 +58,15 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
       - name: Check that the branch is still the one that was tested
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || {
