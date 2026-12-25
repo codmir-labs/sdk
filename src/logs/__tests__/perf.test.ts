@@ -8,6 +8,7 @@ const gc = runInNewContext("gc") as () => void;
 
 const SHAPES = 1000;
 const RECORDS = 100_000;
+const NODE_MAJOR = Number(process.versions.node.split(".")[0]);
 
 describe("speed and memory", () => {
   it(`takes ${RECORDS.toLocaleString("en")} records of ${SHAPES} shapes, about 10 us each, and under 60 MB of growth`, () => {
@@ -35,9 +36,10 @@ describe("speed and memory", () => {
     const grown = (process.memoryUsage().heapUsed - before) / 1_048_576;
     console.log(`perf: ${RECORDS} records, ${SHAPES} shapes: ${ms.toFixed(0)} ms (${((ms * 1000) / RECORDS).toFixed(1)} us each), slowest ${worst.toFixed(2)} ms, p99.9 ${p999.toFixed(3)} ms, over 5 ms: ${over}, heap growth ${grown.toFixed(1)} MB, groups ${m.stats().groups}, dropped ${m.stats().dropped}`);
     expect(grown).toBeLessThan(60);
-    // About 1 s on a desktop. The time limits here are ten times that: a busy CI machine must not fail them, a pattern
-    // gone slow (it takes minutes, not seconds) must.
-    expect(ms).toBeLessThan(20_000);
+    // About 1 s on a desktop, and 3 s on Node.js 18 and 20. A shared CI machine takes up to 6 s and 14 s, a slow one took
+    // 22 s on 20. The limits leave room for that: a busy machine must not fail them, a pattern gone slow (it takes
+    // minutes, not seconds) must.
+    expect(ms).toBeLessThan(NODE_MAJOR < 22 ? 60_000 : 20_000);
     expect(p999).toBeLessThan(50);
     void m.stop();
   });
