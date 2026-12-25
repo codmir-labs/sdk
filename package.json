@@ -1,6 +1,6 @@
 {
   "name": "@codmir/sdk",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Codmir SDK: error tracking, tracing and session replay, plus the Codmir API client",
   "type": "module",
   "main": "./dist/index.js",

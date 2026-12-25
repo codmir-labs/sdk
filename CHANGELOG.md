@@ -1,4 +1,4 @@
-## Unreleased
+# [3.1.0](https://github.com/codmir-labs/sdk/compare/v3.0.0...v3.1.0) (2026-12-25)
 
 ### Deprecations
 
