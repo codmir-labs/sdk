@@ -8,7 +8,7 @@ import { createCloud, findingEvent, type Candidate, type Cloud, type SendState }
 import { normalizeLevel } from "./level";
 import { num } from "./num";
 import { MAX_KEY, MAX_SAMPLE, compileExtra, isScannerPath, lineText, messageKey, nameOf, pathPattern, redact, shortId, uaFamily } from "./redact";
-import { COUNT_BATCHES, FORGET_MS, MAX_MARKS, MAX_RELEASES, exportState, loadState, seedOf } from "./state";
+import { COUNT_BATCHES, MAX_MARKS, MAX_RELEASES, exportState, isForgotten, loadState, seedOf } from "./state";
 import type { Finding, Judgement, LogBatch, LogLevel, LogMonitor, LogMonitorOptions, LogRecord, MarkOptions, MonitorStats, RequestRecord, TimeInput } from "./types";
 
 export { COUNT_BATCHES, normalizeLevel };
@@ -36,6 +36,8 @@ export interface Group extends SendState {
   counts: number[];
   firstMs: number;
   lastMs: number;
+  /** The end of the last batch the group had hits in, by this machine's clock. */
+  readMs: number;
   entering: "new" | "back" | "seen";
   backCount: number;
   fixed: boolean;
@@ -120,7 +122,7 @@ export function createLogMonitor(options: LogMonitorOptions = {}): LogMonitor {
     const id = shortId(key);
     const g: Group = {
       ...(seedOf(key, isNoise) as NonNullable<ReturnType<typeof seedOf>>), sample: sample(), key, id, releases: [], total: 0, hits: 0, counts: [], backCount: 0, fixed: false, entering: "new", families: {},
-      nonBot: 0, pathHits: 0, scannerHits: 0, durN: 0, durSum: 0, durMax: 0, last: "new", sentBack: 0, firstMs: ms, lastMs: ms,
+      nonBot: 0, pathHits: 0, scannerHits: 0, durN: 0, durSum: 0, durMax: 0, last: "new", sentBack: 0, firstMs: ms, lastMs: ms, readMs: 0,
     };
     const earlier = marks.get(id) ?? marks.get(key);
     if (typeof earlier?.known === "string") g.known = earlier.known;
@@ -340,11 +342,12 @@ export function createLogMonitor(options: LogMonitorOptions = {}): LogMonitor {
           out.push(f);
           candidates.push({ finding: f, state: g });
           g.last = judgement;
+          g.readMs = now;
           g.counts = [...g.counts, g.hits].slice(-COUNT_BATCHES);
           g.hits = 0;
         } else g.counts = [...g.counts, 0].slice(-COUNT_BATCHES);
       }
-      for (const [k, g] of groups) if (now - g.lastMs > FORGET_MS) groups.delete(k);
+      for (const [k, g] of groups) if (isForgotten(g, now)) groups.delete(k);
     });
     const batch: LogBatch = { from, to: new Date(now).toISOString(), records: windowRecords, findings: out, alarms: out.filter((f) => f.judgement === "alarm") };
     windowStart = now;

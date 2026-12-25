@@ -167,6 +167,53 @@ describe("what a restart means", () => {
     expect(judged()).toEqual(["new"]);
   });
 
+  it("keeps a finding of an old log for 30 days after it was read, whatever time the log gives", async () => {
+    const store = new MemStore();
+    const read = async (): Promise<LogMonitor> => {
+      const m = make(store);
+      m.record({ level: "error", message: "payment failed for order 8812", time: T0 - 400 * DAY });
+      await m.stop();
+      return m;
+    };
+    await read();
+    expect(judged()).toEqual(["new"]);
+    at(29 * DAY);
+    await read();
+    expect(judged()).toEqual(["seen"]);
+    const [f] = last().findings;
+    expect(f).toMatchObject({ total: 2, firstSeen: new Date(T0 - 400 * DAY).toISOString(), lastSeen: new Date(T0 - 400 * DAY).toISOString() });
+    at(29 * DAY + 30 * DAY - HOUR); // 30 days from the second read, not from the first
+    expect(make(store).mark(f.id, { known: "tracked in the board" })).toBe(true);
+    at(29 * DAY + 30 * DAY + HOUR);
+    expect(make(store).findings()).toEqual([]);
+  });
+
+  it("keeps it in memory too, without a store", async () => {
+    const m = make(undefined);
+    m.record({ level: "error", message: "payment failed for order 8812", time: T0 - 400 * DAY });
+    await m.flush();
+    expect(m.findings()).toHaveLength(1);
+    at(30 * DAY + HOUR);
+    err(m, "another problem");
+    await m.flush();
+    expect(m.findings().map((f) => f.title)).toEqual(["another problem"]);
+  });
+
+  it("a state of an earlier version has no time of reading: the 30 days count from its last hit, as before", async () => {
+    const store = new MemStore();
+    await history(store, [1]);
+    const old = (): MemStore => {
+      const state = JSON.parse(JSON.stringify(store.state)) as LogState;
+      for (const g of state.groups) delete g.readMs;
+      return new MemStore(state);
+    };
+    expect((store.state as LogState).groups[0].readMs).toBe(T0);
+    at(30 * DAY - HOUR);
+    expect(make(old()).findings()).toHaveLength(1);
+    at(30 * DAY + HOUR);
+    expect(make(old()).findings()).toEqual([]);
+  });
+
   it("goes on with the total, the counts, first seen, releases and families", async () => {
     const store = new MemStore();
     const first = make(store, { release: "1.0.0" });
@@ -308,7 +355,7 @@ describe("when it saves", () => {
     expect(saved).toMatchObject({ version: 1, batchMinutes: 15, marks: [], cloud: { day: "", sent: 0 } });
     expect(new Date(saved.savedAt).toISOString()).toBe(saved.savedAt);
     expect(Object.keys(saved.groups[0]).sort()).toEqual(
-      ["backCount", "counts", "durMax", "durN", "durSum", "families", "firstMs", "fixed", "id", "key", "kind", "last", "lastMs", "level", "nonBot", "noise", "pathHits", "releases", "sample", "scannerHits", "sentAt", "sentBack", "sentTotal", "title", "total"].filter((k) => (saved.groups[0] as unknown as Record<string, unknown>)[k] !== undefined).sort(),
+      ["backCount", "counts", "durMax", "durN", "durSum", "families", "firstMs", "fixed", "id", "key", "kind", "last", "lastMs", "level", "nonBot", "noise", "pathHits", "readMs", "releases", "sample", "scannerHits", "sentAt", "sentBack", "sentTotal", "title", "total"].filter((k) => (saved.groups[0] as unknown as Record<string, unknown>)[k] !== undefined).sort(),
     );
   });
 
