@@ -195,6 +195,8 @@ export interface LogStateGroup {
   /** Epoch milliseconds. */
   firstMs: number;
   lastMs: number;
+  /** When a hit was last read, by the clock of the machine that read it: a log file can be much older. The 30 days after which a group is forgotten count from here. A state of an earlier version has none: `lastMs` counts. */
+  readMs?: number;
   backCount: number;
   /** Marked fixed: the next hit is `back`. */
   fixed: boolean;

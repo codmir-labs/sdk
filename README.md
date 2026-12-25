@@ -1652,15 +1652,17 @@ await logs.stop(); // saves once more
 - A repeat is `seen`, not `new`. A group last seen more than 24 hours ago is `back` on its next hit; a `fixed` mark makes
   the next hit `back`; `known` stays `known`, with its note.
 - `total`, `counts`, first seen, releases and user-agent families go on. Every whole batch window the process was down is
-  one 0 in `counts` (at most 96), so "10 times its usual" keeps working. A group quiet for 30 days is forgotten.
+  one 0 in `counts` (at most 96), so "10 times its usual" keeps working. A group quiet for 30 days is forgotten. The
+  days count from when a hit was read, so a finding of an old log file is still there for the next run.
 - In cloud mode a finding sent 20 minutes before the restart is not sent again for 40 more minutes, the hits since the
   last send are counted right, and `perDay` goes on counting within the same UTC day.
 
 The file is JSON: `{ version, savedAt, batchMinutes, groups, marks, cloud }`. A group is what the monitor holds for it:
-key and id, title, the redacted sample, counts per batch, total, first and last seen, releases, user-agent families,
-the `known` note and what was sent. **It holds nothing raw.** Everything was redacted before the monitor kept it; what
-you typed (a mark's note and id) is redacted when saved, and a group whose key `redact` would change, such as a path with
-an address in it, is not kept. A note that looks like an id is changed too: `issues/12345` is saved as `issues/:id`.
+key and id, title, the redacted sample, counts per batch, total, first and last seen, when a hit was last read,
+releases, user-agent families, the `known` note and what was sent. **It holds nothing raw.** Everything was redacted
+before the monitor kept it; what you typed (a mark's note and id) is redacted when saved, and a group whose key `redact`
+would change, such as a path with an address in it, is not kept. A note that looks like an id is changed too:
+`issues/12345` is saved as `issues/:id`.
 
 `fileStore(path)` writes a temporary file next to `path` (mode 0600, created exclusively, named for the process) and
 renames it over `path`, so a crash leaves the old state or the new one, never half of one; it makes the folder, and a

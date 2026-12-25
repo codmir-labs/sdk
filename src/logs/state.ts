@@ -9,6 +9,8 @@ import type { LogLevel, LogState, LogStateGroup, LogStateMark, MarkOptions } fro
 
 export const COUNT_BATCHES = 96;
 export const FORGET_MS = 30 * 24 * 3_600_000;
+/** Quiet for 30 days: no hit was read, and none has a later time. A finding of an old log file is not old itself on the day it is read. */
+export const isForgotten = (g: Pick<Group, "lastMs" | "readMs">, now: number): boolean => now - Math.max(g.lastMs, g.readMs) > FORGET_MS;
 export const MAX_RELEASES = 8;
 export const MAX_MARKS = 500;
 
@@ -56,7 +58,8 @@ function readGroup(raw: unknown, now: number, zeros: number, isNoise: (label: st
   if (!clean(key) || k("id") !== shortId(key)) bad();
   const g: Record<string, unknown> = { ...(seedOf(key, isNoise) ?? bad()), key, id: k("id"), hits: 0, entering: "seen", fixed: k("fixed") === true };
   for (const n of NUMS) g[n] = int(k(n));
-  for (const n of ["firstMs", "lastMs", "sentAt"]) g[n] = Math.min(g[n] as number, now);
+  g.readMs = opt("readMs", int) ?? 0;
+  for (const n of ["firstMs", "lastMs", "readMs", "sentAt"]) g[n] = Math.min(g[n] as number, now);
   g.sentTotal = Math.min(g.sentTotal as number, g.total as number);
   g.sample = text(k("sample"), MAX_SAMPLE);
   g.service = opt("service", name) || undefined;
@@ -89,7 +92,7 @@ export function loadState(raw: unknown, now: number, maxGroups: number, isNoise:
     for (const raw of gs.slice(0, maxGroups * 4 + 2000)) {
       try {
         const g = readGroup(raw, now, zeros, isNoise);
-        if (now - g.lastMs <= FORGET_MS) groups.push(g);
+        if (!isForgotten(g, now)) groups.push(g);
       } catch {
         // this group only
       }
